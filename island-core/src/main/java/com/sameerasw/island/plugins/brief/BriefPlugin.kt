@@ -1,6 +1,10 @@
 package com.sameerasw.island.plugins.brief
 
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.runtime.key
+import androidx.compose.ui.res.stringResource
+import com.sameerasw.island.model.IslandShade
 import com.sameerasw.island.IslandHost
 import com.sameerasw.island.model.IslandLiveCard
 import com.sameerasw.island.remote.LiveWideCards
@@ -276,6 +280,8 @@ private fun BriefExpanded(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var page by remember { mutableStateOf<BriefPage>(BriefPage.Overview) }
+    // Kept here so coming back from an event lands on the calendar again
+    val orbPage = remember { Animatable(0f) }
     val media by IslandMediaState.current.collectAsState()
     val searchAllowed = appSearch && !rememberKeyguardLocked()
     LaunchedEffect(searchAllowed) {
@@ -329,6 +335,7 @@ private fun BriefExpanded(
                     ) {
                         PullToSearch(searchAllowed, scope, searchMorph, leaving = transition.targetState == EnterExitState.PostExit, onOpen = { page = BriefPage.Search }) { BriefOverview(
                         scope = scope,
+                        orbPage = orbPage,
                         iconStyle = iconStyle,
                         statusIcon = statusIcon,
                         alarmHours = alarmHours,
@@ -353,10 +360,10 @@ private fun BriefExpanded(
                     ) }
                     }
                     BriefPage.Search -> SwipeBackPage(scope, onBack = { page = BriefPage.Overview }) {
-                        BriefAppSearch(scope, searchMorph, onBack = { page = BriefPage.Overview })
+                        BriefOrbPage(scope.spec) { BriefAppSearch(scope, searchMorph, onBack = { page = BriefPage.Overview }) }
                     }
                     is BriefPage.Event -> SwipeBackPage(scope, onBack = { page = BriefPage.Overview }) {
-                        BriefEventDetail(target.event, showGlow, scope)
+                        BriefOrbPage(scope.spec) { BriefEventDetail(target.event, showGlow, scope) }
                     }
                     is BriefPage.Remote -> CompositionLocalProvider(
                         LocalRemotePaused provides { !(transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible) },
@@ -365,7 +372,7 @@ private fun BriefExpanded(
                         val card = RemoteBriefCards.all().firstOrNull { it.key == target.cardKey }
                         val height = card?.payload?.pageHeightDp
                         if (card != null && height != null) {
-                            RemoteExpanded(
+                            BriefOrbPage(scope.spec) { RemoteExpanded(
                                 session = card.handler.surfaceSession(card.surfaceKey),
                                 scope = scope,
                                 heightDp = height,
@@ -373,7 +380,7 @@ private fun BriefExpanded(
                                 snapshot = card.handler.snapshot(card.surfaceKey),
                                 onScope = { card.handler.bindScope(card.surfaceKey, it) },
                                 onLayout = card.handler::onLayout,
-                            )
+                            ) }
                         }
                         }
                     }
@@ -505,6 +512,7 @@ private fun openEvent(context: Context, event: UpcomingCalendarEvent) {
 @Composable
 private fun BriefOverview(
     scope: IslandExpandedScope,
+    orbPage: Animatable<Float, AnimationVector1D>,
     iconStyle: Boolean,
     statusIcon: Boolean,
     alarmHours: Int?,
@@ -699,10 +707,20 @@ private fun BriefOverview(
 
     CompositionLocalProvider(LocalBriefTranslucentCards provides layout.translucentCards) {
         Box(propagateMinConstraints = true) {
-            Column(Modifier.fillMaxWidth().padding(spec.expandedOutset).padding(bottom = spec.expandedBottomPadding)) {
-                Spacer(Modifier.height(spec.expandedTopPadding))
+            Column(if (spec.orb) Modifier else Modifier.fillMaxWidth().padding(spec.expandedOutset).padding(bottom = spec.expandedBottomPadding)) {
+                if (!spec.orb) Spacer(Modifier.height(spec.expandedTopPadding))
                 val shownBattery = battery?.takeUnless { phoneInSection }
-                BriefHeader(
+                val openSignal: () -> Unit = {
+                    IslandHaptics.button(context)
+                    scope.collapse()
+                    runCatching {
+                        context.startActivity(
+                            Intent("android.settings.panel.action.INTERNET_CONNECTIVITY")
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }
+                if (!spec.orb) BriefHeader(
                     scope = scope,
                     time = time,
                     seconds = showSeconds,
@@ -718,19 +736,11 @@ private fun BriefOverview(
                     statusIcon = statusIcon,
                     wifiName = wifiName,
                     onClockClick = openClock,
-                    onSignalClick = {
-                        IslandHaptics.button(context)
-                        scope.collapse()
-                        runCatching {
-                            context.startActivity(
-                                Intent("android.settings.panel.action.INTERNET_CONNECTIVITY")
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }
-                    },
+                    onSignalClick = openSignal,
                 )
 
-                val blockPadding = sidePadding
+                // The ball gives every card its width
+                val blockPadding = if (spec.orb) 0.dp else sidePadding
                 val batteryBlock: @Composable () -> Unit = {
                     if (batteryShown) {
                         Spacer(Modifier.height(12.dp))
@@ -791,7 +801,7 @@ private fun BriefOverview(
                 val screenHeight = LocalContext.current.resources.displayMetrics.heightPixels
                 val room = with(density) {
                     val outer = (screenHeight - (spec.surfaceTop + spec.expandedOffsetY + SCREEN_BOTTOM_RESERVE).toPx()) / spec.expandedScale
-                    val chrome = spec.expandedTopPadding + spec.expandedBottomPadding + spec.compactHeight + ChipAreaHeight + spec.expandedOutset * 2
+                    val chrome = spec.expandedTopPadding + spec.expandedBottomPadding + spec.compactHeight + maxOf(ChipAreaHeight, spec.stripRoom) + spec.expandedOutset * 2
                     (outer - chrome.toPx()).toInt().coerceAtLeast(0)
                 }
                 val playerBlock: @Composable () -> Unit = {
@@ -802,7 +812,34 @@ private fun BriefOverview(
                         }
                     }
                 }
-                if (spec.landscape) {
+                if (spec.orb) {
+                    val wideCards = segments.filter { it.first == null || it.first == BriefSections.SQUARES }.filter { it.second.isNotEmpty() }
+                    BriefOrb(
+                        spec = spec,
+                        page = orbPage,
+                        busy = media != null || liveCards.isNotEmpty() || batteryShown || wideCards.isNotEmpty(),
+                        clock = { size -> BriefOrbClock(time, size, showSeconds, wideFont, date, openClock) },
+                        status = {
+                            BriefOrbStatus(
+                                accent, alarm?.let { NextAlarm.format(context, it.triggerTime, withPeriod = false) }, sound, signal,
+                                shownBattery, batteryColor, statusIcon, wifiName, openSignal,
+                            )
+                        },
+                        running = {
+                            if (media != null) BriefOrbPlayer(media, artwork, onPlayerClick)
+                            liveCards.forEach { card -> key(card.key) { LiveWideCards(listOf(card)) } }
+                            wideCards.forEach { (_, cards) -> RemoteBriefCardGroup(cards, scope, { card -> card.activate(scope) { onCardClick(card.key) } }) }
+                            if (batteryShown) Column { batteryBlock() }
+                        },
+                        notices = if (IslandShade.host == null) null else ({ OrbNotices { scope.collapse(); IslandShade.host?.open(it) } }),
+                        events = if (!calendarEnabled || BriefSections.CALENDAR !in sections) null else ({
+                            val list = events.orEmpty()
+                            if (list.isEmpty()) OrbHint(stringResource(R.string.island_brief_no_events))
+                            list.forEach { event -> BriefEventRow(event, now, accent, timeSettings, RoundedCornerShape(50)) { onEventClick(event) } }
+                        }),
+                        onInteraction = scope::keepAlive,
+                    )
+                } else if (spec.landscape) {
                     val landscapeItems = buildList<@Composable () -> Unit> {
                         segments.forEach { (section, cards) ->
                             when (section) {
@@ -992,12 +1029,44 @@ private fun BriefPlayer(media: MediaSnapshot, artwork: ImageBitmap?, onClick: ()
     }
 }
 
+// One slim row, so it stays in the wide part of the ball. Liking a song is in the full player a tap away.
+@Composable
+private fun BriefOrbPlayer(media: MediaSnapshot, artwork: ImageBitmap?, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val press = { action: () -> Unit -> { IslandHaptics.button(context); action() } }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(briefCardColor(mediaAccent(media.accent))).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f))) {
+            if (artwork != null) Image(artwork, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            MarqueeText(text = media.title, style = IslandTextStyles.body.copy(color = islandTextColor(), fontSize = 15.sp))
+            MarqueeText(text = media.artist, style = IslandTextStyles.body)
+        }
+        media.actions.previous?.let { BriefPlayerButton(R.drawable.rounded_skip_previous_24, width = 34.dp, height = 38.dp, iconSize = 22.dp, onClick = press(it)) }
+        val container = LocalIslandIconColor.current ?: mediaAccent(media.accent)
+        BriefPlayerButton(
+            icon = if (media.playing) R.drawable.rounded_pause_24 else R.drawable.rounded_play_arrow_24,
+            tint = if (container.luminance() > 0.5f) Color.Black else Color.White,
+            container = container,
+            width = 38.dp,
+            height = 38.dp,
+            iconSize = 22.dp,
+            onClick = press(media.actions.playPause),
+        )
+        BriefPlayerButton(R.drawable.rounded_skip_next_24, width = 34.dp, height = 38.dp, iconSize = 22.dp, onClick = press(media.actions.next))
+    }
+}
+
 @Composable
 private fun BriefPlayerButton(
     icon: Int,
     tint: Color = Color.White,
     container: Color? = null,
     width: Dp = 44.dp,
+    height: Dp = 44.dp,
     iconSize: Dp = 24.dp,
     onClick: () -> Unit,
 ) {
@@ -1005,7 +1074,7 @@ private fun BriefPlayerButton(
     Box(
         Modifier
             .padding(horizontal = 2.dp)
-            .size(width = width, height = 44.dp)
+            .size(width = width, height = height)
             .clip(CircleShape)
             .background(background)
             .clickable(onClick = onClick),

@@ -6,9 +6,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.dp
@@ -50,14 +47,17 @@ fun rememberCompactJellyState() = remember { CompactJellyState() }
 
 private fun rubber(distance: Float, range: Float, max: Float) = max * (1f - exp(-abs(distance) / range))
 
-fun Modifier.compactJelly(state: CompactJellyState, rangePx: Float): Modifier = graphicsLayer {
-    val press = 1f + CompactJellyState.PRESS_SCALE * state.press.value
-    val sx = state.stretchX.value
-    val sy = state.stretchY.value.coerceAtLeast(0f)
-    scaleX = press * (1f + rubber(sx, rangePx, CompactJellyState.MAX_STRETCH_X))
-    scaleY = press * (1f + rubber(sy, rangePx, CompactJellyState.MAX_STRETCH_Y))
+internal fun CompactJellyState.stretch(rangePx: Float): IslandStretch {
+    val press = 1f + CompactJellyState.PRESS_SCALE * press.value
+    val sx = stretchX.value
+    // Signed, so the ends swing past their rest and back
+    val sy = stretchY.value
     val pull = (abs(sx) / rangePx).coerceIn(0f, 1f)
-    transformOrigin = TransformOrigin(0.5f - 0.5f * sign(sx) * pull, 0f)
+    return IslandStretch(
+        x = press * (1f + rubber(sx, rangePx, CompactJellyState.MAX_STRETCH_X)),
+        y = press * (1f + sign(sy) * rubber(sy, rangePx, CompactJellyState.MAX_STRETCH_Y)),
+        originX = 0.5f - 0.5f * sign(sx) * pull,
+    )
 }
 
 suspend fun PointerInputScope.detectCompactGestures(

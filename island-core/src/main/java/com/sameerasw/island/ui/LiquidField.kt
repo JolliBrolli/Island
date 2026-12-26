@@ -141,6 +141,19 @@ class LiquidField {
         for (i in ordered.indices) for (j in i + 1 until ordered.size) block(ordered[i], ordered[j])
     }
 
+    // How firmly a neck holds this shape's left or right end, 0 when nothing does
+    fun grip(id: String, right: Boolean): Float {
+        tick
+        var grip = 0f
+        forEachPair { a, b ->
+            val (own, other) = if (a.bond.id == id) a to b else if (b.bond.id == id) b to a else return@forEachPair
+            if ((other.bounds.center.x > own.bounds.center.x) != right) return@forEachPair
+            val strength = links[a.bond.id + "|" + b.bond.id]?.strength ?: return@forEachPair
+            grip = max(grip, strength.coerceIn(0f, 1f) * min(a.bond.presence(), b.bond.presence()).coerceIn(0f, 1f))
+        }
+        return grip
+    }
+
     fun draw(scope: DrawScope, origin: Offset, color: Color, cutOut: Boolean = false) {
         tick
         forEachPair { a, b ->

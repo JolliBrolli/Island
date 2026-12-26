@@ -457,7 +457,7 @@ fun IslandStackOverlap(
     }
 }
 
-private enum class ClearMode { Off, Actions, Snooze }
+internal enum class ClearMode { Off, Actions, Snooze }
 
 private fun formatSnooze(minutes: Int): String = when {
     minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60}h"
@@ -485,7 +485,7 @@ private fun <S> androidx.compose.animation.AnimatedContentTransitionScope<S>.cle
         .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
 
 @Composable
-private fun ClearActions(
+internal fun ClearActions(
     snoozing: Boolean,
     height: Dp,
     itemHeight: Dp,

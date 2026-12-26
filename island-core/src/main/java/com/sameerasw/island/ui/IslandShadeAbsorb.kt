@@ -1,14 +1,11 @@
 package com.sameerasw.island.ui
 
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.sameerasw.island.model.IslandShade
 import androidx.compose.ui.util.lerp
@@ -27,12 +24,12 @@ private const val GULP_SQUASH = 0.22f
 
 internal fun islandTug(absorb: Float): Float = shadePhase(absorb, 0.2f, 0.75f) * (1f - shadePhase(absorb, 0.82f, 0.95f))
 
-internal fun Modifier.islandSwallow(gulp: () -> Float): Modifier = graphicsLayer {
+internal fun swallowStretch(gulp: Float): IslandStretch {
     val tug = islandTug(IslandShade.pull)
-    val wobble = gulp()
-    scaleX = (1f - ISLAND_REACH * 0.25f * tug) * (1f + GULP_SQUASH * wobble)
-    scaleY = (1f + ISLAND_REACH * tug) * (1f - GULP_SQUASH * 0.8f * wobble)
-    transformOrigin = TransformOrigin(0.5f, 0f)
+    return IslandStretch(
+        x = (1f - ISLAND_REACH * 0.25f * tug) * (1f + GULP_SQUASH * gulp),
+        y = (1f + ISLAND_REACH * tug) * (1f - GULP_SQUASH * 0.8f * gulp),
+    )
 }
 
 // Concave fillets that make the window read as poured into the island's underside

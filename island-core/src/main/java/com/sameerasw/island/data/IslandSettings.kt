@@ -9,7 +9,6 @@ import android.view.Display
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.sameerasw.island.IslandHost
-import com.sameerasw.island.bridge.SystemBridge
 import com.sameerasw.island.data.config.ConfigError
 import com.sameerasw.island.data.config.ConfigReadResult
 import com.sameerasw.island.data.config.ImportGroup
@@ -136,10 +135,14 @@ class IslandSettings(
         const val KEY_ISLAND_CAMERA_SIZE = "island_camera_size"
         const val KEY_ISLAND_MAX_WIDTH = "island_max_width"
         const val KEY_ISLAND_PEEK_WIDTH = "island_peek_width"
+        const val KEY_ISLAND_TIME_BATTERY_CENTERED = "island_time_battery_centered"
+        const val KEY_ISLAND_PEEK_QUEUE_OUTSIDE = "island_peek_queue_outside"
+        const val KEY_ISLAND_PEEK_TIME_BATTERY = "island_peek_time_battery"
         const val KEY_ISLAND_CUTOUT_GAP = "island_cutout_gap"
         const val KEY_ISLAND_CAMERA_GAP_ENABLED = "island_camera_gap_enabled"
         const val KEY_ISLAND_PADDING_AROUND = "island_padding_around"
         const val KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP = "island_suppress_system_heads_up"
+        const val KEY_ISLAND_SUPPRESS_HEADS_UP_LANDSCAPE = "island_suppress_heads_up_landscape"
         const val KEY_ISLAND_DYNAMIC_HIDE_STATUS_BAR = "island_dynamic_hide_status_bar"
         const val KEY_ISLAND_COMPACT_HIDE_STATUS_BAR = "island_compact_hide_status_bar"
         const val KEY_ISLAND_HIDE_ICONS_ENABLED = "island_hide_icons_enabled"
@@ -232,6 +235,7 @@ class IslandSettings(
         const val KEY_ISLAND_DEVICES_BATTERY_ONLY_LOW = "island_devices_battery_only_low"
         const val KEY_ISLAND_EXPANDED_SCALE = "island_expanded_scale"
         const val KEY_ISLAND_CAROUSEL_SCALE = "island_carousel_scale"
+        const val KEY_ISLAND_CAROUSEL_SHOWN = "island_carousel_shown"
         const val KEY_ISLAND_NOTIF_MAX_HEIGHT = "island_notif_max_height"
         const val KEY_ISLAND_CALENDAR_MAX_HEIGHT = "island_calendar_max_height"
         const val KEY_ISLAND_FONT_SCALE = "island_font_scale"
@@ -252,6 +256,7 @@ class IslandSettings(
         const val KEY_ISLAND_NEURAL_EXPRESSIVE = "island_neural_expressive"
         const val KEY_ISLAND_NEURAL_EXPRESSIVE_ALWAYS = "island_neural_expressive_always"
         const val KEY_ISLAND_TRANSPARENCY = "island_transparency"
+        const val KEY_ISLAND_ORB = "island_orb"
         const val KEY_ISLAND_TRANSPARENCY_INTENSITY = "island_transparency_intensity"
         const val KEY_ISLAND_BACKDROP_BLUR = "island_backdrop_blur"
         const val KEY_ISLAND_BACKDROP_BLUR_RADIUS = "island_backdrop_blur_radius"
@@ -828,7 +833,6 @@ class IslandSettings(
     fun isIslandEnabled(): Boolean = IslandHost.current.hasOverlay && getBoolean(KEY_ISLAND_ENABLED, false)
     fun setIslandEnabled(enabled: Boolean) {
         putBoolean(KEY_ISLAND_ENABLED, enabled)
-        if (isIslandSuppressSystemHeadsUpEnabled()) SystemBridge.current.suppressHeadsUp(enabled)
     }
 
     fun isIslandAutoDetectEnabled(): Boolean = getDisplayBoolean(KEY_ISLAND_USE_AUTO_DETECT, true)
@@ -850,6 +854,18 @@ class IslandSettings(
     fun getIslandPeekWidth(): Float = getDisplayFloat(KEY_ISLAND_PEEK_WIDTH, 0f)
     fun setIslandPeekWidth(value: Float) = putDisplayFloat(KEY_ISLAND_PEEK_WIDTH, value)
 
+    fun isIslandTimeBatteryCenteredEnabled(): Boolean = getBoolean(KEY_ISLAND_TIME_BATTERY_CENTERED, true)
+
+    fun isIslandPeekTimeBatteryEnabled(): Boolean = getBoolean(KEY_ISLAND_PEEK_TIME_BATTERY, true)
+
+    fun setIslandPeekTimeBatteryEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_PEEK_TIME_BATTERY, enabled)
+
+    fun isIslandPeekQueueOutsideEnabled(): Boolean = getBoolean(KEY_ISLAND_PEEK_QUEUE_OUTSIDE, false)
+
+    fun setIslandPeekQueueOutsideEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_PEEK_QUEUE_OUTSIDE, enabled)
+
+    fun setIslandTimeBatteryCenteredEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_TIME_BATTERY_CENTERED, enabled)
+
     fun getIslandCutoutGap(): Float = getDisplayFloat(KEY_ISLAND_CUTOUT_GAP, 6f)
     fun setIslandCutoutGap(value: Float) = putDisplayFloat(KEY_ISLAND_CUTOUT_GAP, value)
     fun isIslandCameraGapEnabled(): Boolean = getDisplayBoolean(KEY_ISLAND_CAMERA_GAP_ENABLED, true)
@@ -858,10 +874,11 @@ class IslandSettings(
     fun setIslandPaddingAround(value: Float) = putDisplayFloat(KEY_ISLAND_PADDING_AROUND, value)
 
     fun isIslandSuppressSystemHeadsUpEnabled(): Boolean = getBoolean(KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP, false)
-    fun setIslandSuppressSystemHeadsUpEnabled(enabled: Boolean) {
-        putBoolean(KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP, enabled)
-        SystemBridge.current.suppressHeadsUp(enabled && isIslandEnabled())
-    }
+    // The service applies it, so the banner only goes away while the island is there to replace it
+    fun setIslandSuppressSystemHeadsUpEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP, enabled)
+
+    fun isIslandSuppressHeadsUpLandscapeEnabled(): Boolean = getBoolean(KEY_ISLAND_SUPPRESS_HEADS_UP_LANDSCAPE, false)
+    fun setIslandSuppressHeadsUpLandscapeEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_SUPPRESS_HEADS_UP_LANDSCAPE, enabled)
 
     fun isIslandHideWhenScreenOffEnabled(): Boolean = getBoolean(KEY_ISLAND_HIDE_WHEN_SCREEN_OFF, true)
     fun setIslandHideWhenScreenOffEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_HIDE_WHEN_SCREEN_OFF, enabled)
@@ -1436,6 +1453,14 @@ class IslandSettings(
     fun isIslandNeuralExpressiveAlwaysEnabled(): Boolean = getBoolean(KEY_ISLAND_NEURAL_EXPRESSIVE_ALWAYS, false)
 
     fun setIslandNeuralExpressiveAlwaysEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_NEURAL_EXPRESSIVE_ALWAYS, enabled)
+
+    fun isIslandCarouselShown(): Boolean = getBoolean(KEY_ISLAND_CAROUSEL_SHOWN, true)
+
+    fun setIslandCarouselShown(shown: Boolean) = putBoolean(KEY_ISLAND_CAROUSEL_SHOWN, shown)
+
+    fun isIslandOrbEnabled(): Boolean = getBoolean(KEY_ISLAND_ORB, false)
+
+    fun setIslandOrbEnabled(enabled: Boolean) = putBoolean(KEY_ISLAND_ORB, enabled)
 
     fun isIslandTransparencyEnabled(): Boolean = getBoolean(KEY_ISLAND_TRANSPARENCY, true)
 

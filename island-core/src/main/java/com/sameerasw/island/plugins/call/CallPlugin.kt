@@ -9,7 +9,6 @@ import androidx.compose.ui.unit.dp
 import com.sameerasw.island.IslandHost
 import com.sameerasw.island.PhoneCalls
 import com.sameerasw.island.R
-import com.sameerasw.island.bridge.SystemBridge
 import com.sameerasw.island.data.IslandSettings
 import com.sameerasw.island.model.CompactCell
 import com.sameerasw.island.model.CompactPlacement
@@ -22,6 +21,7 @@ import com.sameerasw.island.model.PluginRequest
 import com.sameerasw.island.plugins.BaseIslandPlugin
 import com.sameerasw.island.plugins.launchPackage
 import com.sameerasw.island.plugins.sendPendingIntent
+import com.sameerasw.island.service.BannerReplacement
 import com.sameerasw.island.service.IslandNotificationListener
 import com.sameerasw.island.service.LiveUpdateSnoozer
 import com.sameerasw.island.state.IslandStillness
@@ -67,38 +67,18 @@ class CallPlugin : BaseIslandPlugin() {
                 val previous = call
                 call = next
                 val startedRinging = next?.phase == CallPhase.Ringing && previous?.phase != CallPhase.Ringing
-                if (next == null) restoreHeadsUpAfterCall()
+                if (next == null) BannerReplacement.callNeedsBanner = false
                 restartTicker()
                 render()
                 if (startedRinging) {
-                    if (enabled(next)) popUp() else releaseHeadsUpForCall()
+                    if (enabled(next)) popUp() else BannerReplacement.callNeedsBanner = true
                 }
             }
         }
     }
 
-    private var headsUpReleased = false
-
-    private fun releaseHeadsUpForCall() {
-        if (!settings.isIslandSuppressSystemHeadsUpEnabled()) return
-        try {
-            SystemBridge.current.suppressHeadsUp(false)
-            headsUpReleased = true
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun restoreHeadsUpAfterCall() {
-        if (!headsUpReleased) return
-        headsUpReleased = false
-        try {
-            if (settings.isIslandSuppressSystemHeadsUpEnabled()) SystemBridge.current.suppressHeadsUp(true)
-        } catch (_: Exception) {
-        }
-    }
-
     override fun onStop() {
-        restoreHeadsUpAfterCall()
+        BannerReplacement.callNeedsBanner = false
         observer?.cancel()
         ticker?.cancel()
         call = null

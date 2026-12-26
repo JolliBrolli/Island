@@ -132,7 +132,16 @@ android {
                 "proguard-rules.pro",
             )
         }
+
+        // Optimized "Island Joel": same id and key as sideBySide, so either installs over the other and keeps the settings
+        create("personal") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
     }
+    sourceSets.getByName("personal").manifest.srcFile("src/sideBySide/AndroidManifest.xml")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

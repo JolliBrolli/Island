@@ -1,5 +1,6 @@
 package com.sameerasw.island.state
 
+import com.sameerasw.island.plugins.timebattery.TimeBatteryPlugin
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -21,6 +22,9 @@ data class CompactArrangement(
     val after: List<String>,
     val visibleItems: Set<String>,
 ) {
+    val isTimeBatteryCentered: Boolean
+        get() = before.firstOrNull() == TimeBatteryPlugin.TIME_KEY && after.firstOrNull() == TimeBatteryPlugin.BATTERY_KEY
+
     companion object {
         val Empty = CompactArrangement(emptyList(), emptyList(), emptySet())
     }
@@ -45,7 +49,12 @@ object CompactLayoutEngine {
         cellWidth: (String) -> Float = { 1f },
         leftExtraWidth: Float = leftExtra.toFloat(),
         previous: CompactArrangement = CompactArrangement.Empty,
+        // Items that always hug the camera, one on each side
+        flanks: Pair<String, String>? = null,
     ): CompactArrangement {
+        if (flanks != null && anchor == CameraAnchor.Center) {
+            arrangeAround(entries, flanks, maxCells, fits, cellWidth, leftExtraWidth)?.let { return it }
+        }
         fun attempt(pool: List<CompactEntry>): CompactArrangement? {
             val result = arrangeOnce(pool, anchor, maxCells, balance, cellWidth, leftExtraWidth, previous, persistentOrder, highFirst)
             if (fits == null || fits(result.before, result.after) != null) return result
@@ -84,6 +93,35 @@ object CompactLayoutEngine {
         }
         if (previous.visibleItems.size > result.visibleItems.size && previousStillValid(previous, entries, maxCells, fits)) return previous
         return result
+    }
+
+    // The flanks are never dropped, not even as companions. Everything else goes outside them while there is room
+    private fun arrangeAround(
+        entries: List<CompactEntry>,
+        flanks: Pair<String, String>,
+        maxCells: Int,
+        fits: ((before: List<String>, after: List<String>) -> Int?)?,
+        cellWidth: (String) -> Float,
+        leftExtraWidth: Float,
+    ): CompactArrangement? {
+        val first = entries.find { it.itemKey == flanks.first } ?: return null
+        val second = entries.find { it.itemKey == flanks.second } ?: return null
+        val others = entries.filter { it !== first && it !== second && !it.companionOnly }
+        fun width(cells: List<String>) = cells.sumOf { cellWidth(it).toDouble() }.toFloat()
+        var before = first.cellKeys
+        var after = second.cellKeys
+        val visible = mutableSetOf(first.itemKey, second.itemKey)
+        for (entry in others.sortedBy { it.priority }) {
+            if (before.size + after.size + entry.cellKeys.size > maxCells) continue
+            val cells = cellsOf(entry)
+            val sides = listOf(before + cells to after, before to after + cells)
+            val lighterFirst = if (leftExtraWidth + width(before) <= width(after)) sides else sides.reversed()
+            val (nextBefore, nextAfter) = lighterFirst.firstOrNull { (b, a) -> fits == null || fits(b, a) != null } ?: continue
+            before = nextBefore
+            after = nextAfter
+            visible += entry.itemKey
+        }
+        return CompactArrangement(before, after, visible)
     }
 
     private fun previousStillValid(

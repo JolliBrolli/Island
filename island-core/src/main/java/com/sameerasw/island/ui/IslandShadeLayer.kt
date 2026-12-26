@@ -75,7 +75,6 @@ private val BOTTOM_GAP = 30.dp
 private val SCROLL_END_SPACE = 96.dp
 private const val FAN_ITEMS = 6
 
-private const val BLUR_SCRIM = 0f
 private const val SOLID_SCRIM = 0.9f
 private val SHEET_CORNER = 32.dp
 private const val MERGE_AT = 0.86f
@@ -219,8 +218,9 @@ fun IslandShadeLayer(spec: IslandLayoutSpec, windowTop: Dp, anchor: () -> Rect, 
             Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val resting = if (blurred) BLUR_SCRIM else SOLID_SCRIM
-                    val tint = lerp(resting, WINDOW_ALPHA, shadePhase(amount(), 0f, 0.3f)) * presence()
+                    // The blur already sets the cards apart, a tint would show as a black box on the way out
+                    if (blurred) return@drawBehind
+                    val tint = lerp(SOLID_SCRIM, WINDOW_ALPHA, shadePhase(amount(), 0f, 0.3f)) * presence()
                     if (tint <= 0f) return@drawBehind
                     val window = frame()
                     val target = island()

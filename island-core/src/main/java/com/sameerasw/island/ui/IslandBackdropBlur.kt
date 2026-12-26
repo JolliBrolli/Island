@@ -54,72 +54,79 @@ internal object IslandBackdropBlurSupport {
 }
 
 private class BackdropBlurView(context: Context) : View(context) {
-    private var blur: Drawable? = null
+    private val blurs = ArrayList<Drawable>()
     private var failed = false
-    private val setRadius by lazy { blur?.javaClass?.getMethod("setBlurRadius", Int::class.javaPrimitiveType) }
-    private val setCorner by lazy { blur?.javaClass?.getMethod("setCornerRadius", Float::class.javaPrimitiveType) }
+    private val setRadius by lazy { blurs[0].javaClass.getMethod("setBlurRadius", Int::class.javaPrimitiveType) }
+    private val setCorner by lazy { blurs[0].javaClass.getMethod("setCornerRadius", Float::class.javaPrimitiveType) }
     private val setCorners by lazy {
         val f = Float::class.javaPrimitiveType
-        runCatching { blur?.javaClass?.getMethod("setCornerRadius", f, f, f, f) }.getOrNull()
+        runCatching { blurs[0].javaClass.getMethod("setCornerRadius", f, f, f, f) }.getOrNull()
     }
 
     init {
         setWillNotDraw(false)
     }
 
-    private fun ensureBlur(): Drawable? {
-        if (blur != null || failed) return blur
+    private fun ensureBlurs(count: Int): Boolean {
+        if (blurs.size >= count) return true
+        if (failed) return false
         if (!IslandBackdropBlurSupport.apiPresent) {
             failed = true
             IslandBackdropBlurSupport.layerWorked = false
-            return null
+            return false
         }
-        blur = try {
-            val root = View::class.java.getMethod("getViewRootImpl").invoke(this) ?: return null
-            root.javaClass.getMethod("createBackgroundBlurDrawable").invoke(root) as? Drawable
+        try {
+            val root = View::class.java.getMethod("getViewRootImpl").invoke(this) ?: return false
+            val create = root.javaClass.getMethod("createBackgroundBlurDrawable")
+            while (blurs.size < count) blurs.add(create.invoke(root) as Drawable)
         } catch (_: Throwable) {
             failed = true
-            null
         }
-        IslandBackdropBlurSupport.layerWorked = blur != null
-        return blur
+        IslandBackdropBlurSupport.layerWorked = !failed
+        return !failed
     }
 
-    fun update(frame: IslandVisualFrame, maxRadius: Float) {
-        val d = ensureBlur() ?: return
-        val b = frame.bounds
-        val visible = frame.alpha > 0f && b.width > 0f && b.height > 0f
+    // The system only blurs rounded rectangles, any other shape comes as several overlapping ones
+    fun update(frames: List<IslandVisualFrame>, maxRadius: Float) {
+        if (!ensureBlurs(frames.size)) return
         try {
-            setRadius?.invoke(d, if (visible) maxRadius.roundToInt() else 0)
-            val corners = setCorners
-            if (corners != null && frame.bottomCornerRadius != frame.cornerRadius) {
-                corners.invoke(d, frame.cornerRadius, frame.cornerRadius, frame.bottomCornerRadius, frame.bottomCornerRadius)
-            } else {
-                setCorner?.invoke(d, frame.cornerRadius)
+            blurs.forEachIndexed { index, blur ->
+                val frame = frames.getOrNull(index)
+                val b = frame?.bounds
+                val visible = frame != null && b != null && frame.alpha > 0f && b.width > 0f && b.height > 0f
+                setRadius.invoke(blur, if (visible) maxRadius.roundToInt() else 0)
+                blur.alpha = if (visible) 255 else 0
+                if (frame == null || b == null) return@forEachIndexed
+                val corners = setCorners
+                if (corners != null && frame.bottomCornerRadius != frame.cornerRadius) {
+                    corners.invoke(blur, frame.cornerRadius, frame.cornerRadius, frame.bottomCornerRadius, frame.bottomCornerRadius)
+                } else {
+                    setCorner.invoke(blur, frame.cornerRadius)
+                }
+                blur.setBounds(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt())
             }
         } catch (_: Throwable) {
             IslandBackdropBlurSupport.layerWorked = false
-            blur = null
+            blurs.clear()
+            failed = true
             return
         }
-        d.alpha = if (visible) 255 else 0
-        d.setBounds(b.left.roundToInt(), b.top.roundToInt(), b.right.roundToInt(), b.bottom.roundToInt())
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
-        blur?.let {
+        blurs.forEach {
             try {
-                setRadius?.invoke(it, 0)
+                setRadius.invoke(it, 0)
             } catch (_: Throwable) {
             }
         }
-        blur = null
+        blurs.clear()
         super.onDetachedFromWindow()
     }
 
     override fun onDraw(canvas: Canvas) {
-        blur?.draw(canvas)
+        blurs.forEach { it.draw(canvas) }
     }
 }
 
@@ -129,10 +136,11 @@ internal fun IslandBackdropBlur(
     radiusPx: Float,
     modifier: Modifier = Modifier,
     radiusScale: () -> Float = { 1f },
+    split: (IslandVisualFrame) -> List<IslandVisualFrame> = { listOf(it) },
 ) {
     if (!IslandBackdropBlurSupport.available) return
     val holder = remember { arrayOfNulls<BackdropBlurView>(1) }
-    Box(modifier.drawBehind { holder[0]?.update(frame(), radiusPx * radiusScale()) }) {
+    Box(modifier.drawBehind { holder[0]?.update(split(frame()), radiusPx * radiusScale()) }) {
         AndroidView(
             factory = { BackdropBlurView(it).also { v -> holder[0] = v } },
             modifier = Modifier.fillMaxSize(),

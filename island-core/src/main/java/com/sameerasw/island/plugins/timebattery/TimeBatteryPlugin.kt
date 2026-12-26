@@ -288,7 +288,7 @@ class TimeBatteryPlugin : BaseIslandPlugin() {
         }
 
         val timeItem = IslandItem(
-            key = "time",
+            key = TIME_KEY,
             priority = IslandPriority.TIME,
             priorityGroup = "time",
             placement = CompactPlacement.Pinned,
@@ -300,7 +300,7 @@ class TimeBatteryPlugin : BaseIslandPlugin() {
                 InteractionOverrides.Default
             },
             compact = listOf(
-                CompactCell("time", edgePadded = true) {
+                CompactCell(TIME_KEY, edgePadded = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RollingText(timeText)
                         if (dayText.isNotEmpty()) {
@@ -324,7 +324,7 @@ class TimeBatteryPlugin : BaseIslandPlugin() {
             outlineEffect = effect,
             companionOnly = settings.isIslandBatteryIconConditional() && stateColor == null && System.currentTimeMillis() >= peekUntil,
             compact = listOf(
-                CompactCell("battery") {
+                CompactCell(BATTERY_KEY) {
                     when {
                         iconStyle -> BatteryGlyph(batteryLevel, displayColor ?: islandAccent(), showLevel = showLevel, charging = isCharging && statusIcon, powerSave = isSaving && statusIcon, limited = isLimited && statusIcon)
                         else -> BatteryRing(batteryLevel, displayColor ?: islandAccent(), showLevel = showLevel, charging = isCharging && statusIcon, powerSave = isSaving && statusIcon, limited = isLimited && statusIcon)
@@ -364,8 +364,9 @@ class TimeBatteryPlugin : BaseIslandPlugin() {
 
     private fun stateColor(): Color? = batteryStateColor(settings, BatteryStatus(level, charging, shielded, powerSave))
 
-    private companion object {
+    companion object {
+        const val TIME_KEY = "time"
         const val BATTERY_KEY = "battery"
-        const val EFFECT_MIN_MS = 3400L
+        private const val EFFECT_MIN_MS = 3400L
     }
 }

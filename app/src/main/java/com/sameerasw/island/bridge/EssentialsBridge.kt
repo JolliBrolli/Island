@@ -20,6 +20,7 @@ import com.sameerasw.island.link.IslandLink
 import com.sameerasw.island.service.IslandAccessibilityService
 import com.sameerasw.island.utils.AccessibilityAccess
 import com.sameerasw.island.utils.BluetoothBatteryUtils.BluetoothDeviceBattery
+import com.sameerasw.island.utils.HeadsUpSetting
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.Executors
@@ -268,6 +269,11 @@ object EssentialsBridge : SystemBridge {
     }
 
     override fun suppressHeadsUp(suppressed: Boolean) {
+        // Direct access is preferred, it is the one that recovers from a crash
+        if (HeadsUpSetting.canWrite(app)) {
+            if (suppressed) HeadsUpSetting.suppress(app) else HeadsUpSetting.restore(app)
+            return
+        }
         headsUpSuppressed = suppressed
         send { it.suppressHeadsUp(suppressed) }
     }

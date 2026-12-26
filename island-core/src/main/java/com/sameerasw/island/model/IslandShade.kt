@@ -39,6 +39,7 @@ enum class ShadeSection { Priority, Normal, Silent }
 interface IslandShadeHost {
     fun onShadeOpened()
     fun onShadeClosed()
+    fun onWatched()
     fun open(key: String)
     fun dismiss(key: String)
     fun dismissGroup(keys: List<String>)
@@ -63,6 +64,15 @@ object IslandShade {
     var tapToExpand by mutableStateOf(false)
     var host: IslandShadeHost? = null
     var onOpenChanged: ((Boolean) -> Unit)? = null
+
+    // Something other than the tray is showing the list, so it is kept up to date without the tray being open
+    var watched = false
+        private set
+
+    fun watch(on: Boolean) {
+        watched = on
+        if (on) host?.onWatched()
+    }
 
     fun open(originPx: Float) {
         val host = host ?: return

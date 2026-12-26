@@ -229,7 +229,8 @@ class NotificationsPlugin : BaseIslandPlugin() {
 
     private fun hold(entry: Held) {
         held.add(entry)
-        if (settings.isIslandNotifDismissalUndoEnabled()) syncShade() else commitHeld()
+        // Only the tray has an undo button
+        if (!IslandShade.isOpen || !settings.isIslandNotifDismissalUndoEnabled()) commitHeld()
         syncShade()
     }
 
@@ -290,6 +291,8 @@ class NotificationsPlugin : BaseIslandPlugin() {
             render()
             if (alerts.isNotEmpty()) scheduleTimeout()
         }
+
+        override fun onWatched() = syncShade()
 
         override fun open(key: String) {
             val alert = alerts.firstOrNull { it.key == key } ?: return
@@ -404,7 +407,10 @@ class NotificationsPlugin : BaseIslandPlugin() {
     }
 
     private fun syncShade() {
-        if (!IslandShade.isOpen) return
+        if (!IslandShade.isOpen) {
+            if (IslandShade.watched) IslandShade.groups = if (lockedOut()) emptyList() else shadeGroups()
+            return
+        }
         IslandShade.previewLines = settings.getIslandNotifPreviewLines()
         IslandShade.undoCount = alerts.count(::isHeld)
         if (alerts.isEmpty() || lockedOut()) {
@@ -584,7 +590,7 @@ class NotificationsPlugin : BaseIslandPlugin() {
             if (hub()) addSilently(alert)
             return
         }
-        if (c.isContentSuppressed() || lockedOut() || !settings.isIslandShowNotificationsEnabled() || !passesFilters(alert)) {
+        if (c.isContentSuppressed() || lockedOut() || leftToBanner() || !settings.isIslandShowNotificationsEnabled() || !passesFilters(alert)) {
             if (hub()) addSilently(alert.copy(hubOnly = true))
             return
         }
@@ -1023,6 +1029,11 @@ class NotificationsPlugin : BaseIslandPlugin() {
         } else {
             IslandSettings.ISLAND_NOTIF_PEEK_STYLE_FULL
         }
+
+    // The system banner shows it in landscape, so the island doesn't show it twice
+    private fun leftToBanner(): Boolean =
+        settings.isIslandSuppressSystemHeadsUpEnabled() && !settings.isIslandSuppressHeadsUpLandscapeEnabled() &&
+            context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     private fun peeksForLandscape(): Boolean =
         context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&

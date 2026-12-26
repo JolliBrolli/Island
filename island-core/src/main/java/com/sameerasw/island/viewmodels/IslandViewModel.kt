@@ -83,9 +83,15 @@ class IslandViewModel(application: Application) : AndroidViewModel(application) 
     val isIslandBondKeepGap = mutableStateOf(false)
     val isIslandBalanceCompact = mutableStateOf(true)
     val isIslandPersistentOrder = mutableStateOf(false)
+    val isIslandTimeBatteryCentered = mutableStateOf(true)
+    val isIslandPeekQueueOutside = mutableStateOf(false)
+    val isIslandPeekTimeBattery = mutableStateOf(true)
+    val isIslandSuppressHeadsUpLandscape = mutableStateOf(false)
     val isIslandNeuralExpressive = mutableStateOf(false)
     val isIslandNeuralExpressiveAlways = mutableStateOf(false)
     val isIslandTransparency = mutableStateOf(true)
+    val isIslandOrb = mutableStateOf(false)
+    val isIslandCarouselShown = mutableStateOf(true)
     val islandTransparencyIntensity = mutableFloatStateOf(1f)
     val isIslandProgressiveBlur = mutableStateOf(true)
     val isIslandMotionBlur = mutableStateOf(false)
@@ -299,9 +305,15 @@ class IslandViewModel(application: Application) : AndroidViewModel(application) 
         isIslandBondKeepGap.value = settings.isIslandBondKeepGapEnabled()
         isIslandBalanceCompact.value = settings.isIslandBalanceCompactEnabled()
         isIslandPersistentOrder.value = settings.isIslandPersistentOrderEnabled()
+        isIslandTimeBatteryCentered.value = settings.isIslandTimeBatteryCenteredEnabled()
+        isIslandPeekQueueOutside.value = settings.isIslandPeekQueueOutsideEnabled()
+        isIslandPeekTimeBattery.value = settings.isIslandPeekTimeBatteryEnabled()
+        isIslandSuppressHeadsUpLandscape.value = settings.isIslandSuppressHeadsUpLandscapeEnabled()
         isIslandNeuralExpressive.value = settings.isIslandNeuralExpressiveEnabled()
         isIslandNeuralExpressiveAlways.value = settings.isIslandNeuralExpressiveAlwaysEnabled()
         isIslandTransparency.value = settings.isIslandTransparencyEnabled()
+        isIslandOrb.value = settings.isIslandOrbEnabled()
+        isIslandCarouselShown.value = settings.isIslandCarouselShown()
         islandTransparencyIntensity.floatValue = settings.getIslandTransparencyIntensity()
         isIslandProgressiveBlur.value = settings.isIslandProgressiveBlurEnabled()
         isIslandMotionBlur.value = settings.isIslandMotionBlurEnabled()
@@ -905,6 +917,26 @@ class IslandViewModel(application: Application) : AndroidViewModel(application) 
         settings.setIslandSecondaryBubbleEnabled(enabled)
     }
 
+    fun setIslandPeekTimeBattery(enabled: Boolean) {
+        isIslandPeekTimeBattery.value = enabled
+        settings.setIslandPeekTimeBatteryEnabled(enabled)
+    }
+
+    fun setIslandSuppressHeadsUpLandscape(enabled: Boolean) {
+        isIslandSuppressHeadsUpLandscape.value = enabled
+        settings.setIslandSuppressHeadsUpLandscapeEnabled(enabled)
+    }
+
+    fun setIslandPeekQueueOutside(enabled: Boolean) {
+        isIslandPeekQueueOutside.value = enabled
+        settings.setIslandPeekQueueOutsideEnabled(enabled)
+    }
+
+    fun setIslandTimeBatteryCentered(enabled: Boolean) {
+        isIslandTimeBatteryCentered.value = enabled
+        settings.setIslandTimeBatteryCenteredEnabled(enabled)
+    }
+
     fun setIslandPersistentOrder(enabled: Boolean) {
         isIslandPersistentOrder.value = enabled
         settings.setIslandPersistentOrderEnabled(enabled)
@@ -948,6 +980,16 @@ class IslandViewModel(application: Application) : AndroidViewModel(application) 
     fun setIslandTransparencyIntensity(value: Float) {
         islandTransparencyIntensity.floatValue = value
         settings.setIslandTransparencyIntensity(value)
+    }
+
+    fun setIslandCarouselShown(shown: Boolean) {
+        isIslandCarouselShown.value = shown
+        settings.setIslandCarouselShown(shown)
+    }
+
+    fun setIslandOrb(enabled: Boolean) {
+        isIslandOrb.value = enabled
+        settings.setIslandOrbEnabled(enabled)
     }
 
     fun setIslandTransparency(enabled: Boolean) {

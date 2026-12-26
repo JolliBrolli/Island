@@ -1,6 +1,8 @@
 package com.sameerasw.island.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
@@ -17,6 +19,7 @@ import kotlin.math.abs
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.sameerasw.island.model.IslandAttachment
@@ -25,6 +28,7 @@ import com.sameerasw.island.model.IslandExpandedScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.sameerasw.island.model.IslandItem
+import com.sameerasw.island.plugins.brief.BriefPlugin
 
 @Composable
 fun ExpandedHost(
@@ -53,12 +57,15 @@ fun ExpandedHost(
         }
     }
     
+    // The overview lays itself out along the ball instead of being shrunk into it
+    if (spec.orb && item.key == BriefPlugin.ITEM_KEY) return content.content(scope)
+
     val capped = spec.maxExpandedHeight != Dp.Unspecified
     val attachments by IslandAttachments.all.collectAsState()
     val attached = item.attachmentAnchor?.let { IslandAttachments.resolve(attachments, it, item.attachmentTitle) } != null
     val bottomCorner = if (attached) IslandAttachment.SEAM_CORNER else spec.expandedCorner
     Box(
-        Modifier
+        with(IslandOrb) { if (spec.orb) Modifier.fitInOrb(spec.orbWidth, spec.orbHeight, spec.stripRoom > 0.dp) else Modifier }
             .width(spec.expandedWidth + spec.expandedOutset * 2)
             .then(if (capped) Modifier.heightIn(max = spec.maxExpandedHeight) else Modifier)
             .heightIn(min = spec.expandedCorner + bottomCorner + spec.expandedOutset * 2),
@@ -78,27 +85,44 @@ fun ExpandedHost(
 
 // Scrolls only while there is room in the drag direction, so a swipe at either end reaches the island's own gestures.
 internal fun Modifier.edgeAwareScroll(state: ScrollState): Modifier =
-    pointerInput(state) {
+    edgeAwareDrag({ state.canScrollBackward }, { state.canScrollForward }) { state.dispatchRawDelta(-it) }.verticalScroll(state, enabled = false)
+
+// onPress tells whether it stopped a list in motion, that touch then does not open the card under it
+internal fun Modifier.edgeAwareDrag(
+    canGoBack: () -> Boolean,
+    canGoOn: () -> Boolean,
+    onPress: () -> Boolean = { false },
+    onFling: (Float) -> Unit = {},
+    onDrag: (Float) -> Unit,
+): Modifier =
+    pointerInput(Unit) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (onPress()) down.consume()
+            awaitPointerEvent()
+            val tracker = VelocityTracker()
             var total = Offset.Zero
             var decided = false
             var handle = false
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull() ?: break
-                if (change.isConsumed || !change.pressed) break
+                if (change.isConsumed) break
+                if (!change.pressed) {
+                    if (handle) onFling(tracker.calculateVelocity().y)
+                    break
+                }
+                tracker.addPosition(change.uptimeMillis, change.position)
                 val delta = change.positionChange()
                 total += delta
                 if (IslandLiveResize.active) break
                 if (!decided && total.getDistance() > viewConfiguration.touchSlop) {
                     decided = true
-                    handle = abs(total.y) > abs(total.x) &&
-                        ((total.y < 0f && state.canScrollForward) || (total.y > 0f && state.canScrollBackward))
+                    handle = abs(total.y) > abs(total.x) && ((total.y < 0f && canGoOn()) || (total.y > 0f && canGoBack()))
                 }
                 if (decided && handle) {
-                    state.dispatchRawDelta(-delta.y)
+                    onDrag(delta.y)
                     change.consume()
                 }
             }
         }
-    }.verticalScroll(state, enabled = false)
+    }

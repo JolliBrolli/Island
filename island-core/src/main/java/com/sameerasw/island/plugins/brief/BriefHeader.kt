@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -190,9 +192,56 @@ internal fun BriefHeader(
     }
 }
 
+// The same pieces as centred blocks of their own, for the ball
 @Composable
-private fun BriefClock(time: String, size: Float, wide: Boolean) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+internal fun BriefOrbClock(time: String, size: Float?, seconds: Boolean, wideFont: Boolean, date: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.morphTag(IslandMorph.ICON)) { BriefClock(time, size ?: if (seconds) CLOCK_SECONDS_SIZE else CLOCK_SIZE, wideFont, fill = false) }
+        Text(date, style = IslandTextStyles.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BriefOrbStatus(
+    accent: Color,
+    alarm: String?,
+    sound: SoundStatus?,
+    signal: SignalStatus?,
+    battery: BatteryStatus?,
+    batteryColor: Color,
+    statusIcon: Boolean,
+    wifiName: Boolean,
+    onSignalClick: () -> Unit,
+) {
+    FlowRow(
+        Modifier.morphTag(IslandMorph.END),
+        horizontalArrangement = Arrangement.spacedBy(ChipGap, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(ChipGap),
+    ) {
+        signal?.let { WifiChip(it, accent, wifiName, onSignalClick) }
+        sound?.let { BriefChip(accent) { IslandIcon(if (it.modeName != null) it.modeIcon else it.ringerIcon, tint = accent, size = 14.dp) } }
+        battery?.let {
+            BriefChip(accent) {
+                BatteryRing(it.level, batteryColor, size = 14.dp, charging = it.charging && statusIcon, powerSave = it.powerSave && statusIcon, limited = it.limited && statusIcon)
+                Text("${it.level}%", style = IslandTextStyles.compact.copy(fontSize = 13.sp), maxLines = 1)
+            }
+        }
+        alarm?.let {
+            BriefChip(accent) {
+                IslandIcon(R.drawable.rounded_alarm_24, tint = accent, size = 14.dp)
+                Text(it, style = IslandTextStyles.compact.copy(fontSize = 13.sp), maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BriefClock(time: String, size: Float, wide: Boolean, fill: Boolean = true) {
+    BoxWithConstraints(if (fill) Modifier.fillMaxWidth() else Modifier) {
         val measurer = rememberTextMeasurer()
         val title = IslandTextStyles.title
         val base = title.copy(fontSize = size.sp, lineHeight = size.sp, fontFamily = if (wide) WideClockFont else title.fontFamily, fontWeight = if (wide) FontWeight.ExtraLight else title.fontWeight)

@@ -97,6 +97,7 @@ import com.sameerasw.island.state.IslandUiState
 import com.sameerasw.island.ui.IslandActions
 import com.sameerasw.island.ui.IslandFontFamily
 import com.sameerasw.island.ui.IslandLayoutSpec
+import com.sameerasw.island.ui.IslandOrb
 import com.sameerasw.island.ui.IslandMotion
 import com.sameerasw.island.ui.IslandRoot
 import com.sameerasw.island.ui.IslandStackOverlap
@@ -220,6 +221,18 @@ class IslandCoordinator(
                 else -> isScreenOff || keyguardManager?.isKeyguardLocked == true
             } ||
             (settings.isIslandHideOnShadeEnabled() && isShadeExpanded)
+
+    private val banner = BannerReplacement(service) {
+        BannerConditions(
+            enabled = settings.isIslandSuppressSystemHeadsUpEnabled(),
+            islandShown = running && !hiding && !isContentSuppressed,
+            showsNotifications = settings.isIslandShowNotificationsEnabled(),
+            listening = IslandNotificationListener.instance != null,
+            landscape = isLandscape,
+            allowedInLandscape = settings.isIslandSuppressHeadsUpLandscapeEnabled(),
+            callNeedsBanner = BannerReplacement.callNeedsBanner,
+        )
+    }.also { BannerReplacement.current = it }
 
     private val compactGestures = CompactGestureController(
         context = service,
@@ -468,7 +481,8 @@ class IslandCoordinator(
         if (textInputActive) return
         if (settings.getIslandPreviewStage() == IslandSettings.ISLAND_PREVIEW_STAGE_EXPANDED) return
         if (controller.state.value.stage != IslandStage.Expanded) return
-        if (controller.state.value.focusedKey?.let(controller.keepExpanded) == true) return
+        // "Keep expanded" only stops cards from closing by themselves, a tap outside is asked for
+        if (controller.state.value.focusedKey?.let(controller::holdsExpanded) == true) return
         if (SystemClock.uptimeMillis() - autoExpandedAt < OUTSIDE_DISMISS_GRACE_MS) return
         mainHandler.post { controller.collapse() }
     }
@@ -624,6 +638,7 @@ class IslandCoordinator(
         val landscape = service.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (landscape != isLandscape) {
             isLandscape = landscape
+            banner.sync()
             applyVisibilityRules()
             updateState()
             syncGestureHitbox()
@@ -763,7 +778,7 @@ class IslandCoordinator(
         }
         controller.onAutoExpand = { autoExpandedAt = SystemClock.uptimeMillis() }
         newScope.launch { IslandPreviewRequests.queue.collect { showQueuePreview() } }
-        if (settings.isIslandSuppressSystemHeadsUpEnabled()) SystemBridge.current.suppressHeadsUp(true)
+        banner.sync()
         applyPreviewStage()
     }
 
@@ -938,7 +953,7 @@ class IslandCoordinator(
         reportVisibility(false)
         reportCameraOccupied(false)
         IslandStatusBarHider.restore(service)
-        if (settings.isIslandSuppressSystemHeadsUpEnabled()) SystemBridge.current.suppressHeadsUp(false)
+        banner.sync()
     }
 
     @Composable
@@ -1026,6 +1041,11 @@ class IslandCoordinator(
             surfaceTop = (geo.surfaceTop / density).dp,
             lineWidth = lineWidth.dp,
             peekWidth = peekWidth.dp,
+            timeBatteryCentered = settings.isIslandTimeBatteryCenteredEnabled(),
+            peekTimeBattery = settings.isIslandPeekTimeBatteryEnabled(),
+            peekQueueOutside = settings.isIslandPeekQueueOutsideEnabled(),
+            expandedIcons = settings.isIslandCarouselShown(),
+            peekSpan = available.dp,
             expandedWidth = expandedWidth.dp,
             expandedCorner = settings.getIslandExpandedRoundness().dp,
             expandedPadding = settings.getIslandExpandedPadding().dp,
@@ -1099,8 +1119,8 @@ class IslandCoordinator(
             themedText = settings.getBoolean(IslandSettings.KEY_ISLAND_THEMED_TEXT, false),
             chips = true,
             iconMaterialYou = iconMaterialYou,
-        )
-        windowHost.maxWidthPx = (maxOf(lineWidth, expandedWidth * scale) * density).toInt()
+        ).let { if (transparent && IslandOrb.supported && settings.isIslandOrbEnabled()) it.asOrb((settings.getIslandExpandedWidth() * scale).dp, available.dp) else it }
+        windowHost.maxWidthPx = (maxOf(lineWidth, expandedWidth * scale, spec.value.orbWidth.value.takeIf { spec.value.orb } ?: 0f) * density).toInt()
         windowHost.updateGeometry(geo)
         controller.lineStageEnabled = settings.isIslandLineStageEnabled()
         controller.inlinePeekEnabled = settings.isIslandInlinePeekEnabled()
@@ -1109,6 +1129,7 @@ class IslandCoordinator(
         applyStatusBarAwareWidth()
         controller.balanceCompact = settings.isIslandBalanceCompactEnabled()
         controller.persistentOrder = settings.isIslandPersistentOrderEnabled()
+        controller.timeBatteryCentered = settings.isIslandTimeBatteryCenteredEnabled()
         controller.secondaryBubbleEnabled = settings.isIslandSecondaryBubbleEnabled()
         controller.secondaryBubbleMax = settings.getIslandNotifHubIcons()
         controller.expandedBubbles = settings.isIslandLiveUpdatesExpandedEnabled()
@@ -1251,6 +1272,7 @@ class IslandCoordinator(
             plugins.forEach { it.onSuppressionChanged(contentSuppressed) }
         }
         controller.setSuppressed(contentSuppressed || revealing || hiding)
+        banner.sync()
         windowHost.setInteractionsDisabled(
             isFullscreenApp && settings.isIslandKeepInFullscreenEnabled() && settings.isIslandDisableInteractionsInFullscreenEnabled(),
         )
@@ -1319,8 +1341,8 @@ class IslandCoordinator(
             IslandSettings.KEY_ISLAND_HIDE_ON_SHADE -> applySuppression()
             IslandSettings.KEY_ISLAND_PREVIEW_RING -> if (running) applyPreviewRing()
             IslandSettings.KEY_ISLAND_PREVIEW_STAGE -> applyPreviewStage()
-            IslandSettings.KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP ->
-                if (running) SystemBridge.current.suppressHeadsUp(settings.isIslandSuppressSystemHeadsUpEnabled())
+            IslandSettings.KEY_ISLAND_SUPPRESS_SYSTEM_HEADS_UP, IslandSettings.KEY_ISLAND_SUPPRESS_HEADS_UP_LANDSCAPE,
+            IslandSettings.KEY_ISLAND_SHOW_NOTIFICATIONS -> banner.sync()
             in CONFIG_KEYS -> if (running) applyConfig()
         }
         if (baseKey in LIVE_UPDATE_HIDING_KEYS) LiveUpdateSnoozer.onSettingChanged()
@@ -1421,6 +1443,7 @@ class IslandCoordinator(
             IslandSettings.KEY_ISLAND_LINE_STAGE_ENABLED,
             IslandSettings.KEY_ISLAND_EXPANDED_SCALE,
             IslandSettings.KEY_ISLAND_CAROUSEL_SCALE,
+            IslandSettings.KEY_ISLAND_CAROUSEL_SHOWN,
             IslandSettings.KEY_ISLAND_FONT_SCALE,
             IslandSettings.KEY_ISLAND_ANIMATION_SPEED,
             IslandSettings.KEY_ISLAND_CAMERA_POSITION,
@@ -1434,11 +1457,15 @@ class IslandCoordinator(
             IslandSettings.KEY_ISLAND_BOND_KEEP_GAP,
             IslandSettings.KEY_ISLAND_BALANCE_COMPACT,
             IslandSettings.KEY_ISLAND_PERSISTENT_ORDER,
+            IslandSettings.KEY_ISLAND_TIME_BATTERY_CENTERED,
+            IslandSettings.KEY_ISLAND_PEEK_QUEUE_OUTSIDE,
+            IslandSettings.KEY_ISLAND_PEEK_TIME_BATTERY,
             IslandSettings.KEY_ISLAND_DISMISS_DIRECTION,
             IslandSettings.KEY_ISLAND_GESTURE_HINTS,
             IslandSettings.KEY_ISLAND_NEURAL_EXPRESSIVE,
             IslandSettings.KEY_ISLAND_NEURAL_EXPRESSIVE_ALWAYS,
             IslandSettings.KEY_ISLAND_TRANSPARENCY,
+            IslandSettings.KEY_ISLAND_ORB,
             IslandSettings.KEY_ISLAND_TRANSPARENCY_INTENSITY,
             IslandSettings.KEY_ISLAND_BACKDROP_BLUR,
             IslandSettings.KEY_ISLAND_BACKDROP_BLUR_RADIUS,

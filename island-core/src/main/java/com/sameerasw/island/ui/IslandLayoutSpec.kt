@@ -4,6 +4,7 @@ import com.sameerasw.island.data.IslandSettings
 import com.sameerasw.island.state.CameraAnchor
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -16,6 +17,17 @@ data class IslandLayoutSpec(
     val surfaceTop: Dp = 8.dp,
     val lineWidth: Dp = 360.dp,
     val peekWidth: Dp = lineWidth,
+    val timeBatteryCentered: Boolean = false,
+    val peekTimeBattery: Boolean = false,
+    val peekQueueOutside: Boolean = false,
+    val expandedIcons: Boolean = true,
+    val orbWidth: Dp = Dp.Unspecified,
+    val orbHeight: Dp = Dp.Unspecified,
+    val orbRoundness: Float = 2.2f,
+    // Kept free at the bottom of the open card for the icon strip
+    val stripRoom: Dp = 0.dp,
+    // Room the peek and the bubbles beside it may take together
+    val peekSpan: Dp = lineWidth,
     val expandedWidth: Dp = 360.dp,
     val expandedCorner: Dp = 24.dp,
     val expandedPadding: Dp = 16.dp,
@@ -82,6 +94,21 @@ data class IslandLayoutSpec(
     val cellSize: Dp get() = (cameraDiameter + (verticalGap - contentGap) * 2).coerceAtLeast(cameraDiameter * 0.5f)
     val cellSpacing: Dp get() = contentGap
     val edgeInset: Dp get() = (compactHeight * OPTICAL_INSET_RATIO * (contentGap / 6.dp)).coerceAtLeast(cellSize / 4 - contentGap)
+
+    fun withStrip(shown: Boolean): IslandLayoutSpec = if (orb && shown) copy(stripRoom = 48.dp * carouselScale) else this
+
+    val orb: Boolean get() = orbWidth != Dp.Unspecified
+    internal fun orbForm(density: Density): OrbForm = with(density) { OrbForm(compactHeight.toPx(), orbHeight.toPx(), orbRoundness) }
+
+    // Cards keep a compact layout of their own inside the ball. The size, roundness and scale settings shape the ball instead.
+    // Moving it down would uncover the camera, so the offset makes it reach further down.
+    fun asOrb(cardWidth: Dp, available: Dp): IslandLayoutSpec {
+        val width = IslandOrb.width(cardWidth.value, available.value).dp
+        return copy(
+            orbWidth = width, orbHeight = width / IslandOrb.ASPECT + expandedOffsetY, orbRoundness = IslandOrb.roundness(expandedCorner.value),
+            expandedOffsetY = 0.dp, expandedWidth = 300.dp, expandedCorner = 24.dp, expandedScale = 1f, expandedOutset = 0.dp, maxExpandedHeight = 380.dp,
+        )
+    }
 
     val growDirection: Int get() = when (cameraAnchor) {
         CameraAnchor.Start -> 1

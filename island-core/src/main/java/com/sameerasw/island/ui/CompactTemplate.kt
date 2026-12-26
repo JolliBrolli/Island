@@ -351,11 +351,13 @@ fun CompactTemplate(
         fun bodyLimit(limit: Int, taken: Int) = if (limit == Int.MAX_VALUE) limit else (limit - taken).coerceAtLeast(0)
         val bodyLimitLeft = bodyLimit(limitLeft, reserveLeft)
         val bodyLimitRight = bodyLimit(limitRight, reserveRight)
+        // The cells next to the camera keep their room, whatever the bubbles take
+        val flanked = centered && spec.timeBatteryCentered && state.arrangement.isTimeBatteryCentered
         val measuredSlots = arrayOfNulls<Placeable>(measurables.size)
         fun measureBudgeted(order: List<Int>, limit: Int) {
             var budget = if (limit == Int.MAX_VALUE) Int.MAX_VALUE else (limit - reserve).coerceAtLeast(0)
-            order.forEach { i ->
-                val max = if (budget == Int.MAX_VALUE) Constraints.Infinity else budget
+            order.forEachIndexed { n, i ->
+                val max = if (budget == Int.MAX_VALUE || (flanked && n == 0)) Constraints.Infinity else budget
                 val p = measurables[i].measure(Constraints(maxWidth = max, maxHeight = constraints.maxHeight))
                 measuredSlots[i] = p
                 if (budget != Int.MAX_VALUE && p.width > 0) budget = (budget - p.width - spacing).coerceAtLeast(0)
@@ -442,10 +444,13 @@ fun CompactTemplate(
         val mirrored = maxOf(needLeft, needRight)
         val extent = if (spec.balanceCompact) bubble.extent().coerceAtLeast(0) else 0
         val splitProgress = splitBubble.progress().coerceIn(0f, 1f)
-        onSlack(if (spec.balanceCompact) extent else needRight - needLeft)
+        onSlack(if (flanked) 0 else if (spec.balanceCompact) extent else needRight - needLeft)
         val leftSide: Int
         val rightSide: Int
-        if (spec.balanceCompact && splitProgress > 0.001f) {
+        if (flanked) {
+            leftSide = mirrored
+            rightSide = mirrored
+        } else if (spec.balanceCompact && splitProgress > 0.001f) {
             val main = extent * bubble.progress().coerceIn(0f, 1f)
             val activity = splitBubble.extent().coerceAtLeast(0) * splitProgress
             val onLeft = main * (1f - side) + activity * (1f - splitSide)

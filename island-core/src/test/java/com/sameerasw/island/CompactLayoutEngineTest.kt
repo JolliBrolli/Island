@@ -120,4 +120,29 @@ class CompactLayoutEngineTest {
         assertEquals(setOf("time", "battery"), a.visibleItems)
         assertEquals(emptyList<String>(), a.before)
     }
+
+    private fun flanked(entries: List<CompactEntry>, leftExtra: Float = 0f, fits: ((List<String>, List<String>) -> Int?)? = null): String {
+        val a = CompactLayoutEngine.arrange(entries, leftExtraWidth = leftExtra, fits = fits, balance = true, flanks = "time" to "battery")
+        return (a.before.reversed() + "|" + a.after).joinToString(" ")
+    }
+
+    @Test fun flanksStayAroundCameraBesideWideBubble() =
+        assertEquals("time | battery", flanked(listOf(time, battery), leftExtra = 3f))
+
+    @Test fun flanksStayInsideOtherItems() =
+        assertEquals("time | battery media.eq media.art", flanked(listOf(time, battery, media), leftExtra = 1f))
+
+    @Test fun flanksOutliveAHigherPriorityCallWithoutRoom() {
+        val call = CompactEntry("call", -10, false, listOf("call.avatar", "call.timer"))
+        assertEquals("time | battery", flanked(listOf(call, time, battery)) { _, _ -> null })
+    }
+
+    @Test fun conditionalBatteryStillFlanksCamera() {
+        val conditional = battery.copy(companionOnly = true)
+        assertEquals("time | battery flash.icon", flanked(listOf(time.copy(needsCompany = true), conditional, flash), leftExtra = 3f))
+        assertEquals("time | battery", flanked(listOf(time, conditional)) { _, _ -> null })
+    }
+
+    @Test fun flanksNeedBothItems() =
+        assertEquals("media.art | media.eq", flanked(listOf(media)))
 }

@@ -42,7 +42,7 @@ object SharedSettingSchema {
             "battery_icon_conditional", "battery_only_low", "battery_peek_alerts", "devices_battery_only_low",
             "hide_in_owner_app", "hide_media_in_owner_app", "hide_on_shade", "keep_on_landscape",
             "keep_in_fullscreen", "disable_interactions_in_fullscreen", "bond_edge", "always_bond", "bond_keep_gap",
-            "balance_compact", "persistent_order", "neural_expressive", "neural_expressive_always", "transparency",
+            "balance_compact", "persistent_order", "time_battery_centered", "peek_queue_outside", "peek_time_battery", "neural_expressive", "neural_expressive_always", "transparency", "orb",
             "backdrop_blur", "progressive_blur", "motion_blur", "statusbar_aware_width_v2", "statusbar_ignore_notifications",
             "secondary_bubble", "secondary_bubble_split", "swipe_switch_bubbles", "bubble_calendar", "bubble_timer", "bubble_alarm", "bubble_caffeinate",
             "bubble_flashlight", "bubble_sound_mode", "bubble_devices", "bubble_travel", "bubble_navigation", "bubble_call", "always_gestures", "always_gestures_portrait_only", "dismissible", "dismiss_on_outside", "gesture_hints",

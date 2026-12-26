@@ -1,11 +1,13 @@
 package com.sameerasw.island.ui
 
 import androidx.compose.animation.core.snap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.sameerasw.island.plugins.brief.rememberSettledItems
 import com.sameerasw.island.service.islandDrawViewport
+import com.sameerasw.island.plugins.timebattery.TimeBatteryPlugin
 import com.sameerasw.island.state.CameraGeometry
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -36,6 +38,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -113,6 +117,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.platform.LocalConfiguration
 import com.sameerasw.island.data.IslandSettings
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -126,6 +133,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.sameerasw.island.gestures.CompactGestures
 import com.sameerasw.island.gestures.IslandSlideFeedback
@@ -286,10 +294,11 @@ private fun IslandRootContent(
     val expandedCornerPx = with(density) { spec.expandedCorner.toPx() }
     val seamCornerPx = with(density) { IslandAttachment.SEAM_CORNER.toPx() }
     val attachmentPresence = remember { Animatable(0f) }
-    val surfaceShape = remember(compactHeightPx, expandedCornerPx, seamCornerPx) {
+    val surfaceShape = remember(compactHeightPx, expandedCornerPx, seamCornerPx, spec) {
         object : Shape {
             override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-                seamedSurfaceOutline(size, compactHeightPx, expandedCornerPx, seamCornerPx, attachmentPresence.value)
+                if (spec.orb) IslandOrb.outline(size, spec.orbForm(density))
+                else seamedSurfaceOutline(size, compactHeightPx, expandedCornerPx, seamCornerPx, attachmentPresence.value)
         }
     }
 
@@ -909,10 +918,12 @@ private fun IslandRootContent(
         motionSpring(Spring.DampingRatioNoBouncy, 300f),
         label = "unbalancedShift",
     )
+    val flanked = spec.timeBatteryCentered && spec.growDirection == 0 && state.arrangement.isTimeBatteryCentered
+    val flankBlend by animateFloatAsState(if (flanked) 0f else 1f, motionSpring(Spring.DampingRatioNoBouncy, 300f), label = "flankBlend")
     fun restingShiftPx(): Float {
         if (spec.balanceCompact && spec.growDirection == 0 && slotProgress(splitSlot) > 0.001f) {
             val balance = slots.sumOf { ((bubbleGapPx + it.widthLive()) * slotProgress(it) * (1f - 2f * it.side()) / 2f).toDouble() }
-            return balance.toFloat() * splitBlend
+            return balance.toFloat() * splitBlend * flankBlend
         }
         return maxOf(slotProgress(mainSlot), unbalancedShift) * slackAnim.value / 2f * balanceSign()
     }
@@ -1033,9 +1044,18 @@ private fun IslandRootContent(
         liveFocused -> liveItems.filterNot { it.key == focusedItem?.key }
         else -> emptyList()
     }
-    val pillWanted = queuedIcons.isNotEmpty() || briefMore.isNotEmpty()
-    val inlineLineQueue = spec.queueInline && stage == IslandStage.Line && queuedIcons.isNotEmpty()
-    val queueShown = (stage == IslandStage.Expanded || (stage == IslandStage.Line && !spec.queueInline)) && pillWanted
+    val pillWanted = (queuedIcons.isNotEmpty() || briefMore.isNotEmpty()) && (stage != IslandStage.Expanded || spec.expandedIcons)
+    val peek = rememberPeekSides(state, spec, bubbleSizePx, inspection)
+    if (stage == IslandStage.Line) peek.reserveRoom(spec.peekQueueOutside, if (pillWanted) bubbleSizePx else 0, bubbleGapPx)
+    val lineSpec = if (peek.reservePx == 0) {
+        spec
+    } else {
+        val floor = spec.cameraSlotWidth + (spec.cellSize + spec.contentGap) * 4
+        spec.copy(peekWidth = peekWidthBeside(spec.peekWidth, spec.peekSpan, with(density) { peek.reservePx.toDp() }, floor))
+    }
+    val queueBesideLine = spec.peekQueueOutside && (peek.shown || !spec.queueInline)
+    val inlineLineQueue = spec.peekQueueOutside && !queueBesideLine && stage == IslandStage.Line && queuedIcons.isNotEmpty()
+    val queueShown = (stage == IslandStage.Expanded || (stage == IslandStage.Line && queueBesideLine)) && pillWanted
     var lastFullStack by remember { mutableStateOf(emptyList<StackIcon>()) }
     var lastBriefMore by remember { mutableStateOf(emptyList<BriefCarouselItem>()) }
     var lastBriefPill by remember { mutableStateOf(false) }
@@ -1055,7 +1075,7 @@ private fun IslandRootContent(
     }
     fun queueWidthLive(): Int = queueWidthAnim.value.roundToInt()
     fun queueX(width: Int): Int =
-        if (spec.growDirection > 0) surfaceLeft(width) + width + bubbleGapPx else surfaceLeft(width) - bubbleGapPx - queueWidthLive()
+        if (peek.queueOutside) surfaceLeft(width) + width + bubbleGapPx + peek.batteryRoom(bubbleGapPx) else if (spec.growDirection > 0) surfaceLeft(width) + width + bubbleGapPx else surfaceLeft(width) - bubbleGapPx - queueWidthLive()
     val inlineQueueIcons = queuedIcons.ifEmpty { lastQueuedIcons }
     val inlineQueue = LineLeading(
         width = stackOverlapWidth(inlineQueueIcons.size, spec.cellSize),
@@ -1068,7 +1088,7 @@ private fun IslandRootContent(
         }
         IslandStackOverlap(inlineQueueIcons, spec.cellSize, modifier = tapToAdvance)
     }
-    val lineInsetActive = queueShown && stage == IslandStage.Line
+    val lineInsetActive = queueShown && stage == IslandStage.Line && !peek.shown
     val lineInset = if (lineInsetActive) queueWidth + spec.contentGap else 0.dp
     val lineInsets = if (spec.growDirection > 0) 0.dp to lineInset else lineInset to 0.dp
     val condensedLineActive = spec.growDirection == 0 && stage == IslandStage.Line && focusedItem?.line?.condensed == true
@@ -1110,13 +1130,15 @@ private fun IslandRootContent(
     LaunchedEffect(
         target, windowWidth, stage, queueShown, pillSize, lineInsetActive, mainSlot.shown, hasCompactCells,
         bubbleOnlyLayout, condensedLineActive, queueWidthPx, mainSlot.widthPx, slackTarget, bubbleRight, spec.balanceCompact, attachmentShown, attachmentSize,
-        splitSlot.shown, splitSlot.widthPx, feedbackTakeover,
+        splitSlot.shown, splitSlot.widthPx, feedbackTakeover, flanked,
+        peek.clock.shown, peek.clock.widthPx, peek.battery.shown, peek.battery.widthPx,
     ) {
         if (target == IntSize.Zero || windowWidth == 0) return@LaunchedEffect
         val g = if (stage == IslandStage.Expanded) outsetPx.roundToInt() else 0
         val shift = when {
             spec.growDirection != 0 || condensedLineActive -> 0
             lineInsetActive -> (queueWidthPx + bubbleGapPx) / 2
+            flanked -> 0
             splitSlot.shown && hasCompactCells && spec.balanceCompact -> if (feedbackTakeover) 0 else {
                 val balance = slots.filter { it.shown }.sumOf { (bubbleGapPx + it.widthPx) * if (it.right) -1 else 1 } / 2
                 val limit = ((target.width - cameraSlotPx) / 2 - CompactCellWidths.nearSide.intValue).coerceAtLeast(0)
@@ -1129,8 +1151,16 @@ private fun IslandRootContent(
         val top = (surfaceTopPx - g).coerceAtLeast(0)
         var bounds = IntRect(left, top, left + target.width, maxOf(top, surfaceTopPx - g) + target.height)
         if (queueShown && stage == IslandStage.Line) {
-            val bx = if (spec.growDirection > 0) left + target.width + bubbleGapPx else left - bubbleGapPx - queueWidthPx
+            val bx = when {
+                peek.queueOutside -> left + target.width + bubbleGapPx + peek.batteryRoom(bubbleGapPx)
+                spec.growDirection > 0 -> left + target.width + bubbleGapPx
+                else -> left - bubbleGapPx - queueWidthPx
+            }
             bounds = IntRect(minOf(bounds.left, bx), bounds.top, maxOf(bounds.right, bx + queueWidthPx), maxOf(bounds.bottom, surfaceTopPx + bubbleSizePx))
+        }
+        peek.sides.filter { it.shown }.forEach {
+            val x = if (it.right) left + target.width + bubbleGapPx else left - bubbleGapPx - it.widthPx
+            bounds = IntRect(minOf(bounds.left, x), bounds.top, maxOf(bounds.right, x + it.widthPx), maxOf(bounds.bottom, surfaceTopPx + bubbleSizePx))
         }
         val shownSlots = slots.filter { it.shown }
         if (bubbleOnlyLayout && shownSlots.isNotEmpty()) {
@@ -1149,7 +1179,7 @@ private fun IslandRootContent(
                 bounds = IntRect(minOf(bounds.left, bx), bounds.top, maxOf(bounds.right, bx + it.widthPx), maxOf(bounds.bottom, surfaceTopPx + bubbleSizePx))
             }
         }
-        if (queueShown && stage == IslandStage.Expanded && pillSize != IntSize.Zero) {
+        if (queueShown && stage == IslandStage.Expanded && pillSize != IntSize.Zero && !spec.orb) {
             val pillLeft = left + (target.width - pillSize.width) / 2
             bounds = IntRect(
                 minOf(bounds.left, pillLeft),
@@ -1244,6 +1274,11 @@ private fun IslandRootContent(
     } else {
         0f
     }
+    // The orb brings its own shadow. It takes over while the shape is still a pill and stays until it is one again,
+    // so there is never a rectangular shadow around something round
+    fun orbAmount(): Float = if (spec.orb) (detachedAmount() * 6f).coerceIn(0f, 1f) else 0f
+    fun DrawScope.shapeCorner(): Float =
+        if (spec.orb) spec.orbForm(this).corner(size).minDimension else surfaceCornerPx(size.height, compactHeightPx, expandedCornerPx)
     fun visualFrame(): IslandVisualFrame {
         val bounds = visualBounds
         val shellAlpha = (if (visible) 1f else 0f) *
@@ -1276,6 +1311,7 @@ private fun IslandRootContent(
     Box(
         Modifier
             .fillMaxSize()
+            .orbPull(spec.orb && stage == IslandStage.Expanded, { visualFrame() }, actions::onInteraction)
             .onSizeChanged { windowWidth = it.width }
             .onGloballyPositioned { visualRootCoordinates = it }
             .pointerInput(stage) {
@@ -1298,9 +1334,12 @@ private fun IslandRootContent(
                 },
             ) {
                 if (spec.backdropBlur) {
-                    IslandBackdropBlur({ visualFrame() }, with(density) { spec.backdropBlurRadius.toPx() }, Modifier.matchParentSize())
+                    IslandBackdropBlur(
+                        { visualFrame() }, with(density) { spec.backdropBlurRadius.toPx() }, Modifier.matchParentSize(),
+                        split = { if (spec.orb) IslandOrb.blurFrames(it, spec.orbForm(density)) else listOf(it) },
+                    )
                 }
-                MediaSurface(glow, spec.expandedCorner, { visualFrame().pulse }, geometry, camera, Modifier.matchParentSize(), transparent = spec.transparency, transparencyIntensity = spec.transparencyIntensity, progressiveBlur = spec.progressiveBlur, glowIntensity = spec.glowIntensity, glowSize = spec.glowSize)
+                if (!spec.orb) MediaSurface(glow, spec.expandedCorner, { visualFrame().pulse }, geometry, camera, Modifier.matchParentSize(), transparent = spec.transparency, transparencyIntensity = spec.transparencyIntensity, progressiveBlur = spec.progressiveBlur, glowIntensity = spec.glowIntensity, glowSize = spec.glowSize)
                 if (spec.neuralExpressive && (spec.neuralExpressiveAlways || ownerItem?.expandedParticles == true)) {
                     GeminiParticlePill(
                         modifier = Modifier.matchParentSize(),
@@ -1317,6 +1356,8 @@ private fun IslandRootContent(
         val pillGapPx = with(density) { 8.dp.roundToPx() }
         AnimatedVisibility(
             visible = queueShown,
+            // Inside the orb card the strip has to sit over the surface
+            modifier = Modifier.zIndex(if (spec.orb && stage == IslandStage.Expanded) 1f else 0f),
             enter = if (stage == IslandStage.Expanded) EnterTransition.None else fadeIn(IslandMotion.contentIn()),
             exit = if (stage == IslandStage.Expanded || queueMostlyBelow) {
                 fadeOut(motionTween(1, delayMillis = 460))
@@ -1335,7 +1376,8 @@ private fun IslandRootContent(
                             val sideX = queueX(w) + queueWidthLive() / 2f
                             val sideY = surfaceTopPx + bubbleSizePx / 2f
                             val belowX = surfaceLeft(w) + w / 2f
-                            val belowY = surfaceTopPx - edgeShift.floatValue + liveSurfaceHeight.intValue + attachmentDrop() + pillGapPx + p.height / 2f
+                            val cardBottom = surfaceTopPx - edgeShift.floatValue + liveSurfaceHeight.intValue
+                            val belowY = cardBottom + attachmentDrop() + pillGapPx + p.height / 2f
                             val k = t()
                             val cx = sideX + (belowX - sideX) * k
                             val cy = sideY + (belowY - sideY) * k
@@ -1383,6 +1425,39 @@ private fun IslandRootContent(
                     modifier = queueModifier,
                     bond = queueBond,
                 )
+                if (spec.orb) {
+                    OrbStrip(
+                        spec = spec,
+                        surface = {
+                            val w = visibleWidth()
+                            val top = surfaceTopPx - edgeShift.floatValue.roundToInt()
+                            IntRect(surfaceLeft(w), top, surfaceLeft(w) + w, top + liveSurfaceHeight.intValue)
+                        },
+                        reveal = {
+                            minOf(pillReveal.value, pillGate(), 1f - collapse.value).coerceIn(0f, 1f) *
+                                ((t() - 0.3f) / 0.7f).coerceIn(0f, 1f) * (1f - IslandExpandedQueue.lift.value)
+                        },
+                        icons = lastFullStack,
+                        more = if (lastBriefPill) lastBriefMore else emptyList(),
+                        interactive = stage == IslandStage.Expanded && !IslandExpandedQueue.hidden,
+                        accent = focusedItem?.queueAccent,
+                        onClearAll = if (foreignStack.isNotEmpty()) foreignStackOwner?.onClearAll else focusedItem?.onClearAll,
+                        onSnoozeAll = if (foreignStack.isNotEmpty()) null else focusedItem?.onSnoozeAll,
+                        onExpandAll = if (
+                            stage == IslandStage.Expanded &&
+                            (foreignStackOwner?.key ?: focusedItem?.key) == NotificationsPlugin.ITEM_KEY
+                        ) {
+                            {
+                                IslandShade.open(surfaceTopPx - edgeShift.floatValue + liveSurfaceHeight.intValue + pillGapPx)
+                                actions.onCollapse()
+                            }
+                        } else {
+                            null
+                        },
+                        onInteraction = actions::onInteraction,
+                    )
+                    return@Box
+                }
                 val baseDensity = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(baseDensity.density * spec.carouselScale, baseDensity.fontScale)) {
                     val slot = Modifier
@@ -1741,6 +1816,40 @@ private fun IslandRootContent(
         }
         BubbleLayer(mainSlot)
         BubbleLayer(splitSlot)
+        peek.sides.forEach { side ->
+            val cell = side.item?.compact?.firstOrNull()
+            if (cell != null && (side.shown || side.present)) {
+                fun amount(): Float = side.progress.value * (1f - collapse.value.coerceIn(0f, 1f)) * (1f - dismissPull.value.coerceIn(0f, 1f))
+                val shape = RoundedCornerShape(50)
+                val outline = outlineFor(1f)
+                Box(
+                    Modifier
+                        .offset {
+                            val w = visibleWidth()
+                            val start = surfaceLeft(w)
+                            val tucked = if (side.right) start + w - side.widthPx else start
+                            val out = if (side.right) start + w + bubbleGapPx else start - bubbleGapPx - side.widthPx
+                            IntOffset((tucked + (out - tucked) * amount()).roundToInt(), surfaceTopPx)
+                        }
+                        .graphicsLayer {
+                            alpha = amount().coerceIn(0f, 1f)
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
+                        .pillShadow(spec, { shadowAccent }, { shadowFactor.value * shadowPresence() }, { shadowIntensity.value })
+                        .background(Color.Black, shape)
+                        .then(if (outline != null) Modifier.border(spec.outlineThickness, outline, shape) else Modifier)
+                        .onSizeChanged { side.widthPx = it.width }
+                        .pointerInput(Unit) {
+                            // Same as tapping the peek itself
+                            detectTapGestures { if (currentState.stage == IslandStage.Line) handleTap(currentState.focusedKey) }
+                        }
+                        .height(spec.compactHeight)
+                        .widthIn(min = spec.compactHeight)
+                        .padding(horizontal = if (cell.edgePadded) spec.contentGap + spec.edgeInset else spec.contentGap),
+                    contentAlignment = Alignment.Center,
+                ) { cell.content() }
+            }
+        }
         val collapseEndTarget = when {
             state.arrangement.visibleItems.isEmpty() -> IntSize(minSurfaceHeight, minSurfaceHeight)
             compactSize != IntSize.Zero -> compactSize
@@ -1773,11 +1882,18 @@ private fun IslandRootContent(
                     }
                 }
                 .offset { IntOffset(shake.value.roundToInt(), (-edgeShift.floatValue - surfaceTopPx * bond - hideLift()).roundToInt()) }
-                .compactJelly(jelly, jellyRangePx)
-                .islandSwallow { gulp.value }
-                .liquid(surfaceLiquid, TransformOrigin(0.5f, 0f)) {
-                    dismissPull.value <= 0f && (squash.value <= 0f || currentState.stage == IslandStage.Hidden)
+                .islandFlex(
+                    compactHeight = compactHeightPx,
+                    hold = with(density) { (spec.cameraDiameter / 2 + spec.cameraGap).toPx() },
+                    gap = bubbleGapPx.toFloat(),
+                    cameraX = { visualFrame().let { it.cameraCenter.x - it.bounds.left } },
+                    grip = { right -> liquidField.grip(surfaceBond.id, right) },
+                ) {
+                    val stretch = jelly.stretch(jellyRangePx) * swallowStretch(gulp.value)
+                    val liquid = dismissPull.value <= 0f && (squash.value <= 0f || currentState.stage == IslandStage.Hidden)
+                    if (liquid) stretch * surfaceLiquid.stretch() else stretch
                 }
+                .liquidTracked(surfaceLiquid)
                 .graphicsLayer {
                     scaleX = 1f - vanish.value
                     scaleY = 1f - vanish.value
@@ -1806,11 +1922,11 @@ private fun IslandRootContent(
                 .drawBehind {
                     if (!visible) return@drawBehind
                     val bloom = shadowFactor.value * shadowPresence()
-                    val shown = (if (bubbleOnlyLayout) 1f - bubblesProgress() else 1f) * bloom * shadowIntensity.value
+                    val shown = (if (bubbleOnlyLayout) 1f - bubblesProgress() else 1f) * bloom * shadowIntensity.value * (1f - orbAmount())
                     if (shown <= 0f) return@drawBehind
                     val spread = spec.shadowSpread.toPx() * bloom
                     val dy = spec.shadowOffsetY.toPx() * bloom
-                    val r = surfaceCornerPx(size.height, compactHeightPx, expandedCornerPx) + spread
+                    val r = shapeCorner() + spread
                     SoftRoundRect.draw(
                         drawContext.canvas.nativeCanvas,
                         -spread, -spread + dy, size.width + spread, size.height + spread + dy,
@@ -1826,7 +1942,7 @@ private fun IslandRootContent(
                     if (shadowColor == null || p <= 0f || !visible) return@drawBehind
                     val spread = spec.pulseSpread.toPx()
                     val dy = spec.pulseOffsetY.toPx()
-                    val r = surfaceCornerPx(size.height, compactHeightPx, expandedCornerPx) + spread
+                    val r = shapeCorner() + spread
                     val reach = if (effectP > 0f) size.width * sweep.value else size.width
                     SoftRoundRect.draw(
                         drawContext.canvas.nativeCanvas,
@@ -1836,6 +1952,9 @@ private fun IslandRootContent(
                         color = shadowColor.copy(alpha = spec.pulseOpacity * p).toArgb(),
                     )
                 }
+                .drawBehind {
+                    if (visible && spec.orb) with(IslandOrb) { drawOrbSurroundings(spec, (0.8f + 0.2f * surfacePulse.value) * (1f - collapse.value.coerceIn(0f, 1f)), attachmentGlow, shadowAccent, orbAmount()) }
+                }
                 .liquidNecks(liquidField)
                 .graphicsLayer {
                     alpha = (if (visible) 1f else 0f) * (1f - if (bubbleOnlyLayout) bubblesProgress() else 0f)
@@ -1843,7 +1962,7 @@ private fun IslandRootContent(
                     val seam = attachmentSeam()
                     shape = when {
                         bond > 0f -> bondedShape(bond, compactHeightPx, expandedCornerPx)
-                        seam > 0f -> seamedSurfaceShape(compactHeightPx, expandedCornerPx, seamCornerPx, seam)
+                        seam > 0f && !spec.orb -> seamedSurfaceShape(compactHeightPx, expandedCornerPx, seamCornerPx, seam)
                         else -> surfaceShape
                     }
                     clip = true
@@ -1853,7 +1972,19 @@ private fun IslandRootContent(
                 }
                 .drawBehind {
                     val fill = maxOf(1f - detachedAmount(), collapse.value.coerceIn(0f, 1f))
+                    // Under the fading black, so the camera stays covered all the way through
+                    if (fill < 1f && spec.orb) {
+                        with(IslandOrb) {
+                            // Flares up as the card opens, then rests
+                            drawOrb(spec, 0.8f + 0.2f * surfacePulse.value, attachmentGlow)
+                        }
+                    }
                     drawRect(Color.Black.copy(alpha = fill))
+                    // Above the see-through card and its tinted shadow, so the camera never stands out
+                    val frame = visualFrame()
+                    if (!spec.orb && fill < 1f && frame.cameraRadius > 0f) {
+                        drawCameraShade(frame.cameraCenter - frame.bounds.topLeft, frame.cameraRadius)
+                    }
                 }
                 .onGloballyPositioned { coordinates ->
                     val host = visualRootCoordinates
@@ -1887,7 +2018,8 @@ private fun IslandRootContent(
                     val stroke = 2.dp.toPx()
                     val r = surfaceCornerPx(size.height, compactHeightPx, expandedCornerPx)
                     clipRect(right = size.width * sweep.value) {
-                        drawRoundRect(
+                        if (spec.orb) drawOutline(surfaceShape.createOutline(size, layoutDirection, this), lastSweepColor.copy(alpha = lastSweepColor.alpha * a), style = Stroke(stroke * 2f))
+                        else drawRoundRect(
                             lastSweepColor.copy(alpha = lastSweepColor.alpha * a),
                             topLeft = Offset(stroke / 2f, stroke / 2f),
                             size = Size(size.width - stroke, size.height - stroke),
@@ -2467,7 +2599,7 @@ private fun IslandRootContent(
                         LocalIslandMorph provides remember(layerKey) { IslandMorphLayer(morph, layerKey) },
                     ) {
                         StageContent(
-                            layerKey.stage, layerItem, state, spec, actions, interactive = current,
+                            layerKey.stage, layerItem, state, if (layerKey.stage == IslandStage.Line) lineSpec else spec.withStrip(pillWanted && !IslandExpandedQueue.hidden), actions, interactive = current,
                             onCellTap = ::handleTap,
                             onCellLongPress = ::handleLongPress,
                             bubble = mainCompact,
@@ -2593,6 +2725,19 @@ private const val ANIMATION_STEPS = 12
 @Composable
 private fun rememberStepped(read: () -> Float): State<Float> =
     remember { derivedStateOf { (read().coerceIn(0f, 1f) * ANIMATION_STEPS).roundToInt() / ANIMATION_STEPS.toFloat() } }
+
+private fun DrawScope.drawCameraShade(center: Offset, cameraRadius: Float) {
+    val solid = cameraRadius + 14.dp.toPx()
+    val reach = solid + 84.dp.toPx()
+    val stops = Array(9) { step ->
+        val t = step / 8f
+        (solid + (reach - solid) * t) / reach to Color.Black.copy(alpha = 1f - t * t * (3f - 2f * t))
+    }
+    // Wider than tall, like the pill it grew out of
+    scale(scaleX = 1.6f, scaleY = 1f, pivot = center) {
+        drawCircle(Brush.radialGradient(*stops, center = center, radius = reach), reach, center)
+    }
+}
 
 private fun surfaceCornerPx(height: Float, compactHeightPx: Float, expandedCornerPx: Float, seam: Float = 0f, seamCornerPx: Float = 0f): Float {
     val t = ((height - compactHeightPx) / compactHeightPx).coerceIn(0f, 1f)

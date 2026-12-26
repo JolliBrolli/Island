@@ -221,6 +221,7 @@ open class IslandNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         instance = this
         _connections.value++
+        BannerReplacement.current?.sync()
         scheduleProgressRefresh()
         val active = safeActiveNotifications().orEmpty().filter { it.packageName != packageName && hasReadableExtras(it) && !isEssentialsDuplicate(it) }
         CallStateRepository.clearNotificationCalls()
@@ -237,12 +238,14 @@ open class IslandNotificationListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         if (instance === this) instance = null
+        BannerReplacement.current?.sync()
         clearContent()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (instance === this) instance = null
+        BannerReplacement.current?.sync()
         clearContent()
         destroyed = true
         progressHandler.removeCallbacksAndMessages(null)

@@ -1,6 +1,7 @@
 package com.sameerasw.island.state
 
 import com.sameerasw.island.data.IslandSettings
+import com.sameerasw.island.plugins.timebattery.TimeBatteryPlugin
 import com.sameerasw.island.model.CompactPlacement
 import com.sameerasw.island.model.IslandChips
 import com.sameerasw.island.model.IslandItem
@@ -58,6 +59,7 @@ class IslandController(
     var compactBubbleWidth: (cells: Int, split: Boolean) -> Float = { cells, _ -> cells.toFloat() }
     var balanceCompact: Boolean = true
     var persistentOrder: Boolean = false
+    var timeBatteryCentered: Boolean = false
     var chipsEnabled: Boolean = true
     var secondaryBubbleEnabled: Boolean = true
     var secondaryBubbleMax: Int = 0
@@ -573,6 +575,11 @@ class IslandController(
             cellWidth = compactCellWidth,
             leftExtraWidth = abs(leftWidth - rightWidth),
             previous = _state.value.arrangement.flipped(),
+            flanks = when {
+                !timeBatteryCentered -> null
+                mirrored -> TimeBatteryPlugin.BATTERY_KEY to TimeBatteryPlugin.TIME_KEY
+                else -> TimeBatteryPlugin.TIME_KEY to TimeBatteryPlugin.BATTERY_KEY
+            },
             fits = compactFits?.let { fits ->
                 val shown = (_state.value.arrangement.before + _state.value.arrangement.after).toSet()
                 val wrapped: (List<String>, List<String>) -> Int? = { before, after ->
@@ -584,7 +591,7 @@ class IslandController(
         ).flipped().let { next ->
             val current = _state.value.arrangement
             val fits = compactFits
-            val stays = paired && next.canStayAs(current, sameInputs) &&
+            val stays = paired && !(timeBatteryCentered && next.isTimeBatteryCentered) && next.canStayAs(current, sameInputs) &&
                 (fits == null || fits(current.before, current.after, leftHub, rightHub, false) != null)
             if (stays) current else next
         }

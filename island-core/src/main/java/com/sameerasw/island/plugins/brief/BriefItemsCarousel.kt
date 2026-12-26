@@ -81,7 +81,7 @@ internal fun rememberSettledItems(entries: List<BriefCarouselItem>): List<BriefC
 }
 
 @Composable
-private fun CarouselPill(entry: BriefCarouselItem, modifier: Modifier) {
+internal fun CarouselPill(entry: BriefCarouselItem, modifier: Modifier) {
     val container = entry.container?.takeIf { it.luminance() <= 0.4f }
     val ink = if (container != null) Color.White else null
     Box(

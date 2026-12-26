@@ -59,6 +59,7 @@ import com.sameerasw.island.ui.core.sheets.BackdropBlurUnavailableBottomSheet
 import com.sameerasw.island.ui.core.sheets.InlinePeekInfoBottomSheet
 import com.sameerasw.island.ui.core.sheets.IslandAttachmentsInfoBottomSheet
 import com.sameerasw.island.ui.core.sheets.PersistentOrderInfoBottomSheet
+import com.sameerasw.island.utils.HeadsUpSetting
 import com.sameerasw.island.ui.core.sheets.PreferStillIslandInfoBottomSheet
 import com.sameerasw.island.ui.core.sheets.StatusBarAwareWidthInfoBottomSheet
 import com.sameerasw.island.ui.features.display.sheets.IslandBorderOutlineOptionsBottomSheet
@@ -74,6 +75,7 @@ import com.sameerasw.island.ui.features.display.sheets.rememberIslandShowsWhileL
 import com.sameerasw.island.ui.links.LinkOpener
 import com.sameerasw.island.ui.links.link
 import com.sameerasw.island.utils.HapticUtil
+import com.sameerasw.island.ui.IslandOrb
 import com.sameerasw.island.viewmodels.IslandViewModel
 import java.util.function.Consumer
 import kotlin.math.abs
@@ -694,6 +696,40 @@ fun IslandVisualsSettingsUI(
 
             IconToggleItem(
                 iconRes = R.drawable.rounded_hdr_strong_24,
+                title = stringResource(R.string.island_time_battery_centered_title),
+                modifier = Modifier.link("time_battery_centered"),
+                isChecked = viewModel.isIslandTimeBatteryCentered.value,
+                onCheckedChange = { checked ->
+                    HapticUtil.performVirtualKeyHaptic(view)
+                    viewModel.setIslandTimeBatteryCentered(checked)
+                },
+            )
+
+            IconToggleItem(
+                iconRes = R.drawable.rounded_hdr_strong_24,
+                title = stringResource(R.string.island_peek_time_battery_title),
+                modifier = Modifier.link("peek_time_battery"),
+                isChecked = viewModel.isIslandPeekTimeBattery.value,
+                onCheckedChange = { checked ->
+                    HapticUtil.performVirtualKeyHaptic(view)
+                    viewModel.setIslandPeekTimeBattery(checked)
+                },
+            )
+
+            IconToggleItem(
+                iconRes = R.drawable.rounded_notifications_unread_24,
+                title = stringResource(R.string.island_peek_queue_outside_title),
+                description = stringResource(R.string.island_peek_queue_outside_desc),
+                modifier = Modifier.link("peek_queue_outside"),
+                isChecked = viewModel.isIslandPeekQueueOutside.value,
+                onCheckedChange = { checked ->
+                    HapticUtil.performVirtualKeyHaptic(view)
+                    viewModel.setIslandPeekQueueOutside(checked)
+                },
+            )
+
+            IconToggleItem(
+                iconRes = R.drawable.rounded_hdr_strong_24,
                 title = stringResource(R.string.island_persistent_order_title),
                 modifier = Modifier.link("persistent_order"),
                 isChecked = viewModel.isIslandPersistentOrder.value,
@@ -743,6 +779,33 @@ fun IslandVisualsSettingsUI(
                 spacing = 2.dp,
                 cornerRadius = 24.dp,
             ) {
+                if (IslandOrb.supported) {
+                    IconToggleItem(
+                        iconRes = R.drawable.rounded_blur_on_24,
+                        title = stringResource(R.string.island_orb_title),
+                        description = stringResource(R.string.island_orb_desc),
+                        modifier = Modifier.link("orb"),
+                        isChecked = viewModel.isIslandOrb.value,
+                        enabled = viewModel.isIslandTransparency.value,
+                        onCheckedChange = { checked ->
+                            HapticUtil.performVirtualKeyHaptic(view)
+                            viewModel.setIslandOrb(checked)
+                        },
+                    )
+                }
+
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_apps_24,
+                    title = stringResource(R.string.island_carousel_shown_title),
+                    description = stringResource(R.string.island_carousel_shown_desc),
+                    modifier = Modifier.link("carousel_shown"),
+                    isChecked = viewModel.isIslandCarouselShown.value,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        viewModel.setIslandCarouselShown(checked)
+                    },
+                )
+
                 IconToggleItem(
                     iconRes = R.drawable.rounded_opacity_24,
                     title = stringResource(R.string.island_transparency_title),
@@ -1311,16 +1374,29 @@ fun IslandBehaviorSettingsUI(
 
         val bridge by SystemBridge.current.status.collectAsState()
         IslandSettingsSection(R.string.island_section_statusbar) {
-            if (IslandBridgeContract.FEATURE_HEADS_UP in bridge.features) {
+            val headsUpBridged = IslandBridgeContract.FEATURE_HEADS_UP in bridge.features
+            if (headsUpBridged || HeadsUpSetting.canWrite(LocalContext.current)) {
                 IconToggleItem(
                     iconRes = R.drawable.rounded_notifications_off_24,
                     title = stringResource(R.string.island_suppress_system_heads_up_title),
                     modifier = Modifier.link("suppress_system_heads_up"),
-                    usesEssentials = true,
+                    usesEssentials = headsUpBridged,
                     isChecked = viewModel.isIslandSuppressSystemHeadsUp.value,
                     onCheckedChange = { checked ->
                         HapticUtil.performVirtualKeyHaptic(view)
                         viewModel.setIslandSuppressSystemHeadsUp(checked)
+                    },
+                )
+
+                IconToggleItem(
+                    iconRes = R.drawable.rounded_notifications_off_24,
+                    title = stringResource(R.string.island_suppress_heads_up_landscape_title),
+                    modifier = Modifier.link("suppress_heads_up_landscape"),
+                    isChecked = viewModel.isIslandSuppressHeadsUpLandscape.value,
+                    enabled = viewModel.isIslandSuppressSystemHeadsUp.value,
+                    onCheckedChange = { checked ->
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        viewModel.setIslandSuppressHeadsUpLandscape(checked)
                     },
                 )
             }

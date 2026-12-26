@@ -131,14 +131,17 @@ class LiquidBody(private val spec: LiquidSpec, private val field: LiquidField? =
         return !(idle && settled)
     }
 
-    internal fun applyTo(scope: GraphicsLayerScope, origin: TransformOrigin) {
-        var sx = 1f + stretchX
-        var sy = 1f + stretchY
+    internal fun stretch(): IslandStretch {
+        val sx = 1f + stretchX
+        val sy = 1f + stretchY
         val volume = (sx * sy).pow(0.5f * spec.volume)
-        sx /= volume
-        sy /= volume
-        scope.scaleX = sx
-        scope.scaleY = sy
+        return IslandStretch(sx / volume, sy / volume)
+    }
+
+    internal fun applyTo(scope: GraphicsLayerScope, origin: TransformOrigin) {
+        val stretch = stretch()
+        scope.scaleX = stretch.x
+        scope.scaleY = stretch.y
         scope.transformOrigin = origin
     }
 
@@ -170,7 +173,10 @@ fun Modifier.liquid(
     origin: TransformOrigin = TransformOrigin.Center,
     stretches: () -> Boolean = { true },
 ): Modifier =
-    this.then(LiquidTrackElement(body)).graphicsLayer { if (stretches()) body.applyTo(this, origin) }
+    this.liquidTracked(body).graphicsLayer { if (stretches()) body.applyTo(this, origin) }
+
+// Only feeds the body, for a surface that applies the stretch itself
+internal fun Modifier.liquidTracked(body: LiquidBody): Modifier = this.then(LiquidTrackElement(body))
 
 private class LiquidTrackElement(val body: LiquidBody) : ModifierNodeElement<LiquidTrackNode>() {
     override fun create() = LiquidTrackNode(body)

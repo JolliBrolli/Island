@@ -136,6 +136,10 @@
     <string name="island_camera_size_title">Camera size</string>
     <string name="island_max_width_title">Maximum width</string>
     <string name="island_peek_width_title">Peek width</string>
+    <string name="island_time_battery_centered_title">Always center time and battery</string>
+    <string name="island_peek_time_battery_title">Show time and battery beside peeks</string>
+    <string name="island_peek_queue_outside_title">Show waiting notifications beside peeks</string>
+    <string name="island_peek_queue_outside_desc">Off shows only the new notification</string>
     <string name="island_section_behavior">Behavior</string>
     <string name="island_section_interactions">Interactions</string>
     <string name="island_section_gestures">Gestures</string>
@@ -216,6 +220,8 @@
     <string name="island_expanded_scale_title">Expanded scale</string>
     <string name="island_expanded_scale_desc">Grow the expanded island evenly on every side</string>
     <string name="island_carousel_scale_title">Carousel scale</string>
+    <string name="island_carousel_shown_title">Icon carousel</string>
+    <string name="island_carousel_shown_desc">App and notification icons at the bottom of the open island</string>
     <string name="island_camera_position_title">Camera position</string>
     <string name="island_calendar_priority_title">Priority when close</string>
     <string name="island_calendar_priority_disabled">Disabled</string>
@@ -263,6 +269,7 @@
     <string name="island_signal_wifi_title">Show Wi-Fi signal</string>
     <string name="island_brief_title">Brief</string>
     <string name="island_brief_no_events">Nothing scheduled</string>
+    <string name="island_orb_no_notifications">No notifications</string>
     <string name="island_brief_all_day">All day</string>
     <string name="island_brief_in_minutes">in %1$dm</string>
     <string name="island_brief_in_hours">in %1$dh</string>
@@ -470,6 +477,8 @@
     <string name="island_media_bubble_title">Show as a bubble</string>
     <string name="island_media_bubble_fill_art_title">Fill album art</string>
     <string name="island_media_keep_expanded_title">Keep expanded</string>
+    <string name="island_orb_title">3D orb style</string>
+    <string name="island_orb_desc">Shades the open card like a sphere, needs transparency</string>
     <string name="island_transparency_title">Island transparency</string>
     <string name="island_transparency_intensity_title">Transparency intensity</string>
     <string name="island_progressive_blur_title">Progressive blur animation</string>
@@ -563,6 +572,7 @@
     <string name="island_hide_icon_clock">Clock</string>
     <string name="island_dynamic_hide_status_bar_title">Hide statusbar items when expanded</string>
     <string name="island_suppress_system_heads_up_title">Hide system notification banner</string>
+    <string name="island_suppress_heads_up_landscape_title">Hide system banner in landscape too</string>
     <string name="duo_action_long_press_title">Long press</string>
     <string name="duo_action_none">None</string>
     <string name="bridge_essentials_title" translatable="false">Essentials</string>

@@ -268,6 +268,35 @@ private fun OrbBusy(
     }
 }
 
+// App search: the field stays put under the camera, the apps scroll below it
+@Composable
+internal fun BriefOrbSearch(spec: IslandLayoutSpec, field: @Composable () -> Unit, results: @Composable () -> Unit) {
+    val base = LocalDensity.current
+    val form = remember(spec, base) { spec.orbForm(base) }
+    var fieldEnd by remember { mutableFloatStateOf(0f) }
+    Layout(
+        contents = listOf<@Composable () -> Unit>(
+            { OrbScaled(spec) { Box(propagateMinConstraints = true) { field() } } },
+            { OrbList(spec, dots = false, top = { fieldEnd }, centred = false, content = results) },
+        ),
+    ) { (bar, list), _ ->
+        val ball = Size(spec.orbWidth.toPx(), spec.orbHeight.toPx())
+        val gap = Gap.toPx()
+        val start = spec.compactHeight.toPx() + spec.expandedTopPadding.toPx()
+        // Its round ends reach a little into the narrower part above
+        val half = orbHalfRoom(form, ball, start + gap, spec.expandedPadding.toPx(), 0f, ball.height)
+        val barBox = bar.first().measure(Constraints.fixedWidth((half * 2f).roundToInt().coerceAtLeast(1)))
+        fieldEnd = start + barBox.height + gap
+        val width = ball.width.roundToInt()
+        val height = ball.height.roundToInt()
+        val apps = list.first().measure(Constraints.fixed(width, height))
+        layout(width, height) {
+            apps.place(0, 0)
+            barBox.place((width - barBox.width) / 2, start.roundToInt())
+        }
+    }
+}
+
 // The widest cards that still leave the needed height: half their width, and from where to where the ball has room for them
 internal fun orbWindow(from: Float, to: Float, round: Float, needed: Float, halfRoom: (Float) -> Float): Triple<Float, Float, Float> {
     val rows = (0..WINDOW_ROWS).map { from + (to - from) * it / WINDOW_ROWS }
@@ -289,7 +318,7 @@ internal fun orbWindow(from: Float, to: Float, round: Float, needed: Float, half
 
 // All cards share one width and stay in the part of the ball that has room for it. The rest is reached by scrolling.
 @Composable
-private fun OrbList(spec: IslandLayoutSpec, dots: Boolean, top: (() -> Float)? = null, content: @Composable () -> Unit) {
+private fun OrbList(spec: IslandLayoutSpec, dots: Boolean, top: (() -> Float)? = null, centred: Boolean = true, content: @Composable () -> Unit) {
     val base = LocalDensity.current
     val form = remember(spec, base) { spec.orbForm(base) }
     var scroll by remember { mutableFloatStateOf(0f) }
@@ -358,7 +387,7 @@ private fun OrbList(spec: IslandLayoutSpec, dots: Boolean, top: (() -> Float)? =
         maxScroll = (total - (to - from)).coerceAtLeast(0f)
         if (scroll > maxScroll) scroll = maxScroll
         // A few cards sit in the middle of the space instead of hanging from the top
-        val lift = ((to - from - total) / 2f).coerceAtLeast(0f)
+        val lift = if (centred) ((to - from - total) / 2f).coerceAtLeast(0f) else 0f
         layout(constraints.maxWidth, constraints.maxHeight) {
             var at = from - scroll + lift
             cards.forEach { card ->

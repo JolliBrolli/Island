@@ -360,7 +360,7 @@ private fun BriefExpanded(
                     ) }
                     }
                     BriefPage.Search -> SwipeBackPage(scope, onBack = { page = BriefPage.Overview }) {
-                        BriefOrbPage(scope.spec) { BriefAppSearch(scope, searchMorph, onBack = { page = BriefPage.Overview }) }
+                        BriefAppSearch(scope, searchMorph, onBack = { page = BriefPage.Overview })
                     }
                     is BriefPage.Event -> SwipeBackPage(scope, onBack = { page = BriefPage.Overview }) {
                         BriefOrbPage(scope.spec) { BriefEventDetail(target.event, showGlow, scope) }

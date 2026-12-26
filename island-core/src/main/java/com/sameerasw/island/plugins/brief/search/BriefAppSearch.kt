@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.sameerasw.island.R
 import com.sameerasw.island.data.IslandSettings
 import com.sameerasw.island.model.IslandExpandedScope
+import com.sameerasw.island.plugins.brief.BriefOrbSearch
 import com.sameerasw.island.ui.IslandExpandedQueue
 import com.sameerasw.island.ui.IslandHaptics
 import com.sameerasw.island.ui.IslandTextStyles
@@ -223,18 +224,10 @@ internal fun BriefAppSearch(scope: IslandExpandedScope, morphModifier: Modifier,
         }
     }
     val sidePadding = spec.expandedPadding * 0.6f + spec.expandedCorner * 0.25f
-    Column(Modifier.fillMaxWidth().padding(spec.expandedOutset).padding(bottom = spec.expandedBottomPadding)) {
-        Spacer(Modifier.height(spec.expandedTopPadding))
-        scope.CameraRow(
-            start = {
-                IslandIcon(R.drawable.rounded_search_24, tint = accent, size = 20.dp)
-            },
-        )
-        Spacer(Modifier.height(12.dp))
+    val field: @Composable (Modifier) -> Unit = { modifier ->
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = sidePadding)
                 .then(morphModifier)
                 .clip(RoundedCornerShape(50))
                 .background(islandSectionBackground(accent))
@@ -266,6 +259,24 @@ internal fun BriefAppSearch(scope: IslandExpandedScope, morphModifier: Modifier,
                     },
             )
         }
+    }
+    if (spec.orb) {
+        BriefOrbSearch(spec, field = { field(Modifier) }) {
+            results.forEachIndexed { index, app ->
+                BriefAppRow(app, index == 0, accent, Modifier, onClick = { launch(app) }, onLongClick = { launchAlternate(app) })
+            }
+        }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(spec.expandedOutset).padding(bottom = spec.expandedBottomPadding)) {
+        Spacer(Modifier.height(spec.expandedTopPadding))
+        scope.CameraRow(
+            start = {
+                IslandIcon(R.drawable.rounded_search_24, tint = accent, size = 20.dp)
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+        field(Modifier.padding(horizontal = sidePadding))
         results.forEachIndexed { index, app ->
             Spacer(Modifier.height(4.dp))
             BriefAppRow(app, index == 0, accent, Modifier.padding(horizontal = sidePadding), onClick = { launch(app) }, onLongClick = { launchAlternate(app) })

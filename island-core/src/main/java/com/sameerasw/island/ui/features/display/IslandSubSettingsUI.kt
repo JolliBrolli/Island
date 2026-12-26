@@ -1547,6 +1547,8 @@ fun IslandNotificationSettingsUI(
             )
         }
 
+        IslandHost.current.extras.Settings(SettingsSlot.NOTIFICATIONS)
+
         IslandVisibilityOptions(
             "notifications",
             onLockModeChanged = { lockedDisabled = it == IslandSettings.ISLAND_LOCK_UNLOCKED },
